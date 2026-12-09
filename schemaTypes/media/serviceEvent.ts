@@ -222,7 +222,21 @@ export default defineType({
       title: 'YouTube and Facebook',
       type: 'array',
       description:
-        'The accounts media-ops streams the service to, as well as the website. Add one for each account.',
+        'The accounts media-ops streams the service to, as well as the website. New events start with the main YouTube and Facebook accounts; remove one or switch visibility for a rehearsal.',
+      initialValue: () => [
+        {
+          _type: 'requestedDestination',
+          platform: 'youtube',
+          accountLabel: 'main-youtube',
+          visibility: 'public',
+        },
+        {
+          _type: 'requestedDestination',
+          platform: 'facebook',
+          accountLabel: 'main-facebook',
+          visibility: 'public',
+        },
+      ],
       of: [
         defineArrayMember({
           name: 'requestedDestination',
@@ -240,7 +254,7 @@ export default defineType({
               name: 'accountLabel',
               title: 'Account',
               type: 'string',
-              description: 'The account name exactly as media-ops lists it, such as CRBC YouTube.',
+              description: 'The account name exactly as media-ops lists it, such as main-youtube.',
               validation: (rule) => [
                 rule.required().error('Enter the account name.'),
                 labelLimit(rule),
