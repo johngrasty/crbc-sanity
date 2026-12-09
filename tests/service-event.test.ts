@@ -27,6 +27,36 @@ test('a new service event gets an event ID and the church defaults', async () =>
   assert.equal(first.resourceId, 'lr_main')
   assert.equal(first.socialGoLiveLeadMinutes, 5)
   assert.equal(first.cancelled, false)
+  const destinations = first.requestedDestinations as Array<Record<string, unknown>>
+  assert.equal(destinations.length, 2)
+  for (const item of destinations) {
+    assert.equal(typeof item._key, 'string')
+    assert.match(item._key as string, /^\w+$/)
+  }
+  assert.notEqual(destinations[0]._key, destinations[1]._key)
+  assert.deepEqual(
+    destinations.map(({_key: _, ...rest}) => rest),
+    [
+      {
+        _type: 'requestedDestination',
+        platform: 'youtube',
+        accountLabel: 'main-youtube',
+        visibility: 'public',
+      },
+      {
+        _type: 'requestedDestination',
+        platform: 'facebook',
+        accountLabel: 'main-facebook',
+        visibility: 'public',
+      },
+    ],
+  )
+  assert.deepEqual(
+    (await studio.validate(first)).filter(
+      ({level, path}) => level === 'error' && path.startsWith('requestedDestinations'),
+    ),
+    [],
+  )
   assert.equal(first.expectedDurationMinutes, undefined)
   assert.equal(first.mediaItem, undefined)
 })
