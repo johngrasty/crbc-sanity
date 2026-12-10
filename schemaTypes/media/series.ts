@@ -174,6 +174,14 @@ export default defineType({
       validation: (rule) => rule.required(),
     }),
     defineField({
+      name: 'hidden',
+      title: 'Hide from series lists',
+      type: 'boolean',
+      description:
+        'Hides this series from series lists, item series labels, and search series matches on the website and apps while keeping direct links and redirects working (for example a catch-all series).',
+      initialValue: false,
+    }),
+    defineField({
       name: 'manualOrder',
       title: 'Manual order',
       type: 'array',
