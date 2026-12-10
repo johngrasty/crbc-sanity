@@ -4,7 +4,7 @@ This repository manages content for the separate `../crbc-new-site` website repo
 
 ## Local setup
 
-Use the Node 22.19.0 version in `.nvmrc`, for example with `nvm use`. Install the committed dependency versions with
+Use the Node 22.23.1 version in `.nvmrc`, for example with `nvm use`. Install the committed dependency versions with
 `npm ci`, copy `.env.example` to `.env`, then set the Sanity project ID, dataset and
 frontend URL. Start the Studio with `npm run dev`. For a second checkout, use
 `npm run dev -- --port 3334` and point `SANITY_STUDIO_PREVIEW_URL` at that checkout's

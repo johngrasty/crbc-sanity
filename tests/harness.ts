@@ -14,15 +14,11 @@ import {studioTheme, ThemeProvider} from '@sanity/ui'
 import {assist} from '@sanity/assist'
 import {visionTool} from '@sanity/vision'
 import {
-  createMockAuthStore,
-  createSearch,
-  DEFAULT_MAX_RECURSION_DEPTH,
   defineField,
   definePlugin,
   defineType,
   getDraftId,
   getPublishedId,
-  getSearchableTypes,
   getVersionFromId,
   getVersionId,
   isArraySchemaType,
@@ -32,11 +28,6 @@ import {
   isReferenceSchemaType,
   isVersionId,
   pathToString,
-  prepareConfig,
-  prepareForPreview,
-  resolveConditionalProperty,
-  resolveInitialValue,
-  resolveInitialValueForType,
   validateDocument,
   type ConfigContext,
   type DocumentActionComponent,
@@ -53,14 +44,23 @@ import {
   type SchemaType,
   type SlugSchemaType,
   type SlugSourceContext,
-  type Source,
   type Workspace,
 } from 'sanity'
 import {
-  createStructureBuilder,
-  structureTool,
-  type StructureResolverContext,
-} from 'sanity/structure'
+  createSearch,
+  resolveInitialValue,
+  resolveInitialValueForType,
+} from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver'
+import {
+  createMockAuthStore,
+  DEFAULT_MAX_RECURSION_DEPTH,
+  getSearchableTypes,
+  prepareConfig,
+  prepareForPreview,
+  resolveConditionalProperty,
+} from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy'
+import {structureTool, type StructureResolverContext} from 'sanity/structure'
+import {createStructureBuilder} from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/structure'
 import {schemaTypes} from '../schemaTypes'
 import {deskStructure} from '../structure/deskStructure'
 import {duplicateWithFreshIds} from '../schemaTypes/media/duplicate'
@@ -261,9 +261,7 @@ Object.assign(globalThis, {
   }),
 })
 
-const source = await new Promise<Source>((resolve, reject) =>
-  prepared.workspaces[0].__internal.sources[0].source.subscribe({next: resolve, error: reject}),
-)
+const source: Workspace = await firstValueFrom(prepared.workspaces[0].workspace$)
 const schema = source.schema
 
 // The desk, built by Sanity's structure builder from the same Source, as the structure tool
@@ -291,7 +289,7 @@ type StructureNode = {
     templateParameters?: Record<string, unknown>
   }
 }
-const structureBuilder = createStructureBuilder({source, perspectiveStack: []})
+const structureBuilder = createStructureBuilder({workspace: source, perspectiveStack: []})
 const structureContext = {...source, perspectiveStack: []} as unknown as StructureResolverContext
 const serializeNode = (node: unknown): StructureNode => {
   const builder = node as {serialize?: () => StructureNode}
@@ -462,7 +460,7 @@ export type ActionDetail = {
 // The Canvas guard is bundled in a hashed chunk and has no public export. Read its allowlist
 // from the installed Studio and require the guard to use it before relying on it in tests.
 const sanityLib = new URL('.', import.meta.resolve('sanity'))
-const canvasChunk = readdirSync(sanityLib).find((name) => /^BackLink-.*\.js$/.test(name))
+const canvasChunk = readdirSync(sanityLib).find((name) => /^DocumentPane-.*\.js$/.test(name))
 const paneChunk = canvasChunk ? readFileSync(new URL(canvasChunk, sanityLib), 'utf8') : ''
 const canvasList = /const SUPPORTED_CANVAS_LOCKED_ACTIONS = (\[[^\]]*\]);/.exec(paneChunk)
 const canvasTest =

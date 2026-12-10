@@ -3,7 +3,7 @@
 // the website does not show a media item banner. Series and media items share this field:
 // artworkField('series') or {...artworkField('mediaItem'), group: 'artwork'}.
 import {tryGetImageDimensions} from '@sanity/asset-utils'
-import {ConcreteRuleClass, defineField} from 'sanity'
+import {defineField} from 'sanity'
 import {labelLimit} from './limits'
 
 type ArtworkType = 'mediaItem' | 'series'
@@ -64,6 +64,10 @@ const altField = defineField({
   validation: (rule) => labelLimit(rule),
 })
 
+// Starts a fresh bare rule with no inherited type check, so .warning() applies only to our
+// custom shape check while Sanity's built-in image check stays an error on the field's rule.
+const bareRule = <T extends object>(rule: T): T => new (rule.constructor as new () => T)()
+
 // The artwork object for one of the two types that have artwork.
 export function artworkField(type: ArtworkType) {
   const {thumbnail, banner} = descriptions[type]
@@ -81,9 +85,8 @@ export function artworkField(type: ArtworkType) {
         fields: [altField],
         // The rule Sanity hands the field checks that the value is an image, and .warning() would
         // soften that check too. So that rule stays an error, and the shape warning starts from a
-        // bare rule with no checks of its own. ConcreteRuleClass is Sanity's Rule class, exported
-        // but tagged internal.
-        validation: (rule) => [rule, new ConcreteRuleClass().custom(thumbnailShape).warning()],
+        // bare rule with no checks of its own.
+        validation: (rule) => [rule, bareRule(rule).custom(thumbnailShape).warning()],
       }),
       defineField({
         name: 'banner',
@@ -94,7 +97,7 @@ export function artworkField(type: ArtworkType) {
         fields: [altField],
         // As the thumbnail: Sanity's own image check stays an error on the field's rule, and
         // the shape warning starts from a bare rule.
-        validation: (rule) => [rule, new ConcreteRuleClass().custom(bannerShape).warning()],
+        validation: (rule) => [rule, bareRule(rule).custom(bannerShape).warning()],
       }),
     ],
   })
