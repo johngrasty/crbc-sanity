@@ -306,8 +306,8 @@ async function chooseAvailableSlug(
   }
 }
 
-function isDraftDoc(event: ExistingEventSummary): boolean {
-  return event._id.startsWith('drafts.')
+function isUnpublishedDoc(event: ExistingEventSummary): boolean {
+  return event._id.startsWith('drafts.') || event._id.startsWith('versions.')
 }
 
 function selectCoverage(
@@ -319,21 +319,23 @@ function selectCoverage(
     b: {event: ExistingEventSummary; distance: number},
   ) => {
     if (a.distance !== b.distance) return a.distance - b.distance
-    if (isDraftDoc(a.event) !== isDraftDoc(b.event)) return isDraftDoc(a.event) ? 1 : -1
+    if (isUnpublishedDoc(a.event) !== isUnpublishedDoc(b.event)) {
+      return isUnpublishedDoc(a.event) ? 1 : -1
+    }
     return a.event._id.localeCompare(b.event._id)
   }
 
   // Prefer active published events first so status and Open event always point to the published
   // event that media-ops will actually arm, even if an unrelated draft sits closer to the slot.
   const activePublished = candidates
-    .filter(({event}) => !isDraftDoc(event) && event.cancelled !== true)
+    .filter(({event}) => !isUnpublishedDoc(event) && event.cancelled !== true)
     .sort(byDistance)
   if (activePublished.length > 0) {
     return {event: activePublished[0].event, status: 'covered'}
   }
 
   const activeDrafts = candidates
-    .filter(({event}) => isDraftDoc(event) && event.cancelled !== true)
+    .filter(({event}) => isUnpublishedDoc(event) && event.cancelled !== true)
     .sort(byDistance)
   if (activeDrafts.length > 0) {
     return {event: activeDrafts[0].event, status: 'draft'}

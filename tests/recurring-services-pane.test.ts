@@ -6,12 +6,15 @@ import {noop, render} from './dom.ts'
 import type {MinimalSanityClient, MinimalSanityDocument} from '../schemaTypes/media/recurringServices'
 
 // Load Sanity UI + pane/action components after tests/dom.ts sets up jsdom cleanly.
-const [{RecurringServicesView}, {shouldClearRecurringPlaceholderOnPublish}, {wrapPublishToClearPlaceholder}] =
-  await Promise.all([
-    import('../structure/RecurringServicesPane'),
-    import('../schemaTypes/media/recurringPlaceholder'),
-    import('../structure/documentActions'),
-  ])
+const [
+  {RecurringServicesView, perspectiveForDocumentId},
+  {shouldClearRecurringPlaceholderOnPublish},
+  {wrapPublishToClearPlaceholder},
+] = await Promise.all([
+  import('../structure/RecurringServicesPane'),
+  import('../schemaTypes/media/recurringPlaceholder'),
+  import('../structure/documentActions'),
+])
 
 function makeClient(
   initial: MinimalSanityDocument[],
@@ -104,6 +107,21 @@ test('RecurringServicesView distinguishes draft-only coverage, warns when defaul
   const text = view.document.body.textContent ?? ''
   // Draft-only event is labeled clearly as a draft, not Scheduled.
   assert.match(text, /Draft · publish to schedule/)
+  // Clicking Open event carries the exact document ID (preserving draft/published/version perspective).
+  const openBtn = [...view.document.body.querySelectorAll('button')].find((btn) =>
+    /Open event/.test(btn.textContent ?? ''),
+  ) as HTMLButtonElement | undefined
+  assert.ok(openBtn)
+  await act(async () => {
+    openBtn.click()
+  })
+  assert.deepEqual(opened, ['drafts.ev_01K6Z8Y4N3QJ5W2X7R9T0V1B2C'])
+  assert.equal(perspectiveForDocumentId('ev_01K6Z8Y4N3QJ5W2X7R9T0V1B2C'), 'published')
+  assert.equal(perspectiveForDocumentId('drafts.ev_01K6Z8Y4N3QJ5W2X7R9T0V1B2C'), 'drafts')
+  assert.equal(
+    perspectiveForDocumentId('versions.rChristmas.ev_01K6Z8Y4N3QJ5W2X7R9T0V1B2C'),
+    'rChristmas',
+  )
   // Wednesday without default series qualifies Auto-publish and shows a caution note.
   assert.match(text, /Auto-publish \(needs default series\)/)
   assert.match(text, /Add at least one default series in Media settings/)

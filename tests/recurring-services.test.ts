@@ -36,7 +36,9 @@ function makeMemoryClient(initial: TestDocument[]) {
     },
     async fetch<R = unknown>(query: string, params?: Record<string, unknown>): Promise<R> {
       const dataset = [...docs.values()].filter((doc) =>
-        perspective === 'published' ? !doc._id.startsWith('drafts.') : true,
+        perspective === 'published'
+          ? !doc._id.startsWith('drafts.') && !doc._id.startsWith('versions.')
+          : true,
       )
       const result = await evaluate(parse(query), {dataset, params})
       return (await result.get()) as R
@@ -578,6 +580,36 @@ test('planRecurringServices picks the active published event for both status and
     assert.equal(planned.plan[0].status, 'covered')
     assert.equal(planned.plan[0].existing?._id, publishedNineThirty._id)
   }
+
+  // A Sanity versions.* release document stays in the unpublished draft tier rather than covered.
+  const cancelledPublished: TestDocument = {
+    _id: 'ev_01K6Z8Y4N3QJ5W2X7R9T0V1B20',
+    _type: 'serviceEvent',
+    eventId: 'ev_01K6Z8Y4N3QJ5W2X7R9T0V1B20',
+    scheduledStart: {
+      local: '2026-12-13T09:00',
+      timeZone: 'America/New_York',
+      offset: '-05:00',
+      utc: '2026-12-13T14:00:00Z',
+    },
+    cancelled: true,
+  }
+  const activeReleaseVersion: TestDocument = {
+    _id: 'versions.rChristmas.ev_01K6Z8Y4N3QJ5W2X7R9T0V1B21',
+    _type: 'serviceEvent',
+    eventId: 'ev_01K6Z8Y4N3QJ5W2X7R9T0V1B21',
+    scheduledStart: {
+      local: '2026-12-13T09:15',
+      timeZone: 'America/New_York',
+      offset: '-05:00',
+      utc: '2026-12-13T14:15:00Z',
+    },
+    cancelled: false,
+  }
+  const memRelease = makeMemoryClient([settings, cancelledPublished, activeReleaseVersion])
+  const plannedRelease = await planRecurringServices(memRelease.client, {now})
+  assert.equal(plannedRelease.plan[0].status, 'draft')
+  assert.equal(plannedRelease.plan[0].existing?._id, activeReleaseVersion._id)
 })
 
 test('long Wednesday title patterns stay within contract label and slug limits', async () => {

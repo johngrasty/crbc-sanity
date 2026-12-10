@@ -5,7 +5,7 @@ import {Badge, Box, Button, Card, Flex, Heading, Select, Stack, Text} from '@san
 import {useToast} from '@sanity/ui/toast'
 import {CalendarPlus, RefreshCw} from 'lucide-react'
 import {useCallback, useEffect, useRef, useState} from 'react'
-import {getPublishedId, useClient} from 'sanity'
+import {getPublishedId, getVersionFromId, isDraftId, useClient} from 'sanity'
 import {useRouter} from 'sanity/router'
 import {
   generateRecurringServices,
@@ -40,9 +40,16 @@ const STATUS_BADGE: Record<
   missing: {tone: 'caution', label: 'Missing'},
 }
 
+export function perspectiveForDocumentId(docId: string): string {
+  if (isDraftId(docId)) return 'drafts'
+  const version = getVersionFromId(docId)
+  if (version) return version
+  return 'published'
+}
+
 export type RecurringServicesViewProps = {
   client: MinimalSanityClient
-  onOpenEvent: (publishedId: string) => void
+  onOpenEvent: (docId: string) => void
   onToast: (params: {status: 'success' | 'error'; title: string; description?: string}) => void
   now?: () => number
 }
@@ -275,7 +282,7 @@ export function RecurringServicesView({
                       <Button
                         mode="ghost"
                         text="Open event"
-                        onClick={() => onOpenEvent(getPublishedId(item.existing!._id))}
+                        onClick={() => onOpenEvent(item.existing!._id)}
                       />
                     )}
                   </Flex>
@@ -295,8 +302,13 @@ export function RecurringServicesPane() {
   const toast = useToast()
 
   const handleOpenEvent = useCallback(
-    (publishedId: string) => {
-      router.navigateIntent('edit', {id: publishedId, type: 'serviceEvent'})
+    (docId: string) => {
+      const path = router.resolveIntentLink(
+        'edit',
+        {id: getPublishedId(docId), type: 'serviceEvent'},
+        [['perspective', perspectiveForDocumentId(docId)]],
+      )
+      router.navigateUrl({path})
     },
     [router],
   )
