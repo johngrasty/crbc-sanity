@@ -354,6 +354,20 @@ export type MediaRelease = {
   mirrorSeq?: number
 }
 
+export type SeriesReference = {
+  _ref: string
+  _type: 'reference'
+  _weak?: boolean
+  [internalGroqTypeReferenceTo]?: 'series'
+}
+
+export type SpeakerReference = {
+  _ref: string
+  _type: 'reference'
+  _weak?: boolean
+  [internalGroqTypeReferenceTo]?: 'speaker'
+}
+
 export type MediaSettings = {
   _id: string
   _type: 'mediaSettings'
@@ -362,6 +376,38 @@ export type MediaSettings = {
   _rev: string
   socialTitleTemplate: string
   socialDescriptionFooter?: string
+  recurringServices?: {
+    enabled?: boolean
+    weeksAhead?: number
+    sunday?: {
+      enabled?: boolean
+      titlePattern?: string
+      defaultSeries?: Array<
+        {
+          _key: string
+        } & SeriesReference
+      >
+      defaultSpeakers?: Array<
+        {
+          _key: string
+        } & SpeakerReference
+      >
+    }
+    wednesday?: {
+      enabled?: boolean
+      titlePattern?: string
+      defaultSeries?: Array<
+        {
+          _key: string
+        } & SeriesReference
+      >
+      defaultSpeakers?: Array<
+        {
+          _key: string
+        } & SpeakerReference
+      >
+    }
+  }
 }
 
 export type Topic = {
@@ -510,20 +556,6 @@ export type ServiceEvent = {
   resourceId: string
 }
 
-export type SeriesReference = {
-  _ref: string
-  _type: 'reference'
-  _weak?: boolean
-  [internalGroqTypeReferenceTo]?: 'series'
-}
-
-export type SpeakerReference = {
-  _ref: string
-  _type: 'reference'
-  _weak?: boolean
-  [internalGroqTypeReferenceTo]?: 'speaker'
-}
-
 export type TopicReference = {
   _ref: string
   _type: 'reference'
@@ -626,6 +658,12 @@ export type MediaItem = {
     aliases?: Array<string>
     sourceUrl?: string
     originalPublishedAt?: string
+  }
+  recurringPlaceholder?: {
+    title?: string
+    originalSlug?: string
+    syncedSlug?: string
+    managedPolicy?: string
   }
 }
 
@@ -2005,6 +2043,8 @@ export type AllSanitySchemaTypes =
   | MediaOpsBinding
   | LiveStatus
   | MediaRelease
+  | SeriesReference
+  | SpeakerReference
   | MediaSettings
   | Topic
   | Speaker
@@ -2014,8 +2054,6 @@ export type AllSanitySchemaTypes =
   | Series
   | Slug
   | ServiceEvent
-  | SeriesReference
-  | SpeakerReference
   | TopicReference
   | SanityFileAssetReference
   | MediaItem

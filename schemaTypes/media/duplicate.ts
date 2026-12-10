@@ -11,8 +11,9 @@ const droppedFromAll = ['slug', 'slugHistory', 'source']
 
 // What else each type's copy leaves out, as dotted field paths, and what it resets.
 const copyRules: Record<EditorialType, CopyRule> = {
-  // The enclosure's GUID names the original's podcast episode.
-  mediaItem: {drop: ['audioEnclosure']},
+  // The enclosure's GUID names the original's podcast episode, and placeholder tracking belongs
+  // only to the auto-generated Sunday service item.
+  mediaItem: {drop: ['audioEnclosure', 'recurringPlaceholder']},
   // A copy is next week's service. It keeps the destinations, the duration and the zone, but
   // never records into the original's item or starts at the original's time.
   serviceEvent: {
