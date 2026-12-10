@@ -310,11 +310,47 @@ function isDraftDoc(event: ExistingEventSummary): boolean {
   return event._id.startsWith('drafts.')
 }
 
+function selectCoverage(
+  candidates: Array<{event: ExistingEventSummary; distance: number}>,
+): {event: ExistingEventSummary; status: 'covered' | 'draft' | 'cancelled'} | undefined {
+  if (candidates.length === 0) return undefined
+  const byDistance = (
+    a: {event: ExistingEventSummary; distance: number},
+    b: {event: ExistingEventSummary; distance: number},
+  ) => {
+    if (a.distance !== b.distance) return a.distance - b.distance
+    if (isDraftDoc(a.event) !== isDraftDoc(b.event)) return isDraftDoc(a.event) ? 1 : -1
+    return a.event._id.localeCompare(b.event._id)
+  }
+
+  // Prefer active published events first so status and Open event always point to the published
+  // event that media-ops will actually arm, even if an unrelated draft sits closer to the slot.
+  const activePublished = candidates
+    .filter(({event}) => !isDraftDoc(event) && event.cancelled !== true)
+    .sort(byDistance)
+  if (activePublished.length > 0) {
+    return {event: activePublished[0].event, status: 'covered'}
+  }
+
+  const activeDrafts = candidates
+    .filter(({event}) => isDraftDoc(event) && event.cancelled !== true)
+    .sort(byDistance)
+  if (activeDrafts.length > 0) {
+    return {event: activeDrafts[0].event, status: 'draft'}
+  }
+
+  const cancelled = candidates.filter(({event}) => event.cancelled === true).sort(byDistance)
+  if (cancelled.length > 0) {
+    return {event: cancelled[0].event, status: 'cancelled'}
+  }
+  return undefined
+}
+
 function matchingEventFor(
   occurrence: SlotOccurrence,
   deterministicEventId: string,
   existingEvents: ExistingEventSummary[],
-): {event: ExistingEventSummary; hasPublished: boolean} | undefined {
+): {event: ExistingEventSummary; status: 'covered' | 'draft' | 'cancelled'} | undefined {
   const inWindow: Array<{event: ExistingEventSummary; distance: number}> = []
   for (const event of existingEvents) {
     const utc = event.scheduledStart?.utc
@@ -325,33 +361,20 @@ function matchingEventFor(
     if (distance > STANDING_WINDOW_MS) continue
     inWindow.push({event, distance})
   }
-  if (inWindow.length > 0) {
-    inWindow.sort((a, b) => {
-      if (a.distance !== b.distance) return a.distance - b.distance
-      if (isDraftDoc(a.event) !== isDraftDoc(b.event)) return isDraftDoc(a.event) ? -1 : 1
-      return 0
-    })
-    return {
-      event: inWindow[0].event,
-      hasPublished: inWindow.some(
-        (entry) => !isDraftDoc(entry.event) && entry.event.cancelled !== true,
-      ),
-    }
-  }
+  const windowMatch = selectCoverage(inWindow)
+  if (windowMatch) return windowMatch
 
   // If a previously generated event for this slot was rescheduled outside the +-4h window, keep
   // recognizing it by its deterministic eventId so we never create a duplicate for the same slot.
-  const sameId = existingEvents.filter(
-    (event) =>
-      event.eventId === deterministicEventId ||
-      event._id === deterministicEventId ||
-      event._id === `drafts.${deterministicEventId}`,
-  )
-  if (sameId.length === 0) return undefined
-  return {
-    event: sameId.find(isDraftDoc) ?? sameId[0],
-    hasPublished: sameId.some((event) => !isDraftDoc(event) && event.cancelled !== true),
-  }
+  const sameId = existingEvents
+    .filter(
+      (event) =>
+        event.eventId === deterministicEventId ||
+        event._id === deterministicEventId ||
+        event._id === `drafts.${deterministicEventId}`,
+    )
+    .map((event) => ({event, distance: 0}))
+  return selectCoverage(sameId)
 }
 
 const SETTINGS_QUERY = `*[_id == "mediaSettings"][0].recurringServices`
@@ -434,15 +457,9 @@ export async function planRecurringServices(
     const hasDefaultSeries = slotCfg.seriesIds.length > 0
     const matched = matchingEventFor(occurrence, eventIds[index], existing)
     if (matched) {
-      const status =
-        matched.event.cancelled === true
-          ? 'cancelled'
-          : matched.hasPublished
-            ? 'covered'
-            : 'draft'
       return {
         occurrence,
-        status,
+        status: matched.status,
         existing: matched.event,
         plannedTitle,
         plannedPolicy,
@@ -581,21 +598,27 @@ export async function generateRecurringServices(
       resourceId: 'lr_main',
     }
 
-    await client
+    const commitResult = (await client
       .transaction()
       .createIfNotExists(mediaItemDoc)
       .createIfNotExists(serviceEventDoc)
-      .commit()
+      .commit()) as {results?: Array<{id?: string; operation?: string}>} | undefined
 
-    created.push({
-      slot: occurrence.slot,
-      date: occurrence.date,
-      eventId,
-      contentId,
-      title: plannedTitle,
-      slug,
-      publicationPolicy: plannedPolicy,
-    })
+    const mutationResults = Array.isArray(commitResult?.results) ? commitResult.results : null
+    const eventCreated = mutationResults
+      ? mutationResults.some((item) => item.id === eventId && item.operation === 'create')
+      : true
+    if (eventCreated) {
+      created.push({
+        slot: occurrence.slot,
+        date: occurrence.date,
+        eventId,
+        contentId,
+        title: plannedTitle,
+        slug,
+        publicationPolicy: plannedPolicy,
+      })
+    }
   }
 
   return {enabled: config.enabled, weeksAhead: config.weeksAhead, plan, created}

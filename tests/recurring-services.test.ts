@@ -181,6 +181,23 @@ test('restoring a generated Sunday placeholder title reverts managed policy and 
   })
   assert.equal(restoredWithOverrides.publicationPolicy, 'auto')
   assert.deepEqual(restoredWithOverrides.slug, slug('custom-christmas'))
+
+  // Case 3: Legacy marker shape ({title, syncedSlug, policyFlipped: false}) still auto-flips and restores cleanly.
+  const legacyDoc: TestDocument = {
+    ...structuredClone(baseDoc),
+    recurringPlaceholder: {
+      title: placeholderTitle,
+      syncedSlug: placeholderSlug,
+      policyFlipped: false,
+    },
+  }
+  const studioLegacy = createHarness({documents: [legacyDoc]})
+  const legacyEdited = await studioLegacy.edit(legacyDoc._id, {set: {title: 'Why Bethlehem'}})
+  assert.equal(legacyEdited.publicationPolicy, 'auto')
+  assert.deepEqual(legacyEdited.slug, slug('why-bethlehem'))
+  const legacyRestored = await studioLegacy.edit(legacyDoc._id, {set: {title: placeholderTitle}})
+  assert.equal(legacyRestored.publicationPolicy, 'manual')
+  assert.deepEqual(legacyRestored.slug, slug(placeholderSlug))
 })
 
 test('a reserved title like "Series" never overwrites a placeholder slug with the reserved /media/series slug', async () => {
@@ -508,6 +525,59 @@ test('planRecurringServices matches events at the exact +-4h inclusive boundary 
   )
   const generated = await generateRecurringServices(mem.client, {now})
   assert.equal(generated.created.length, 0)
+})
+
+test('planRecurringServices picks the active published event for both status and link even when a nearer draft exists', async () => {
+  const publishedNineThirty: TestDocument = {
+    _id: 'ev_01K6Z8Y4N3QJ5W2X7R9T0V1B10',
+    _type: 'serviceEvent',
+    eventId: 'ev_01K6Z8Y4N3QJ5W2X7R9T0V1B10',
+    scheduledStart: {
+      local: '2026-12-13T09:30',
+      timeZone: 'America/New_York',
+      offset: '-05:00',
+      utc: '2026-12-13T14:30:00Z',
+    },
+    cancelled: false,
+  }
+  const nearerCancelledDraft: TestDocument = {
+    _id: 'drafts.ev_01K6Z8Y4N3QJ5W2X7R9T0V1B11',
+    _type: 'serviceEvent',
+    eventId: 'ev_01K6Z8Y4N3QJ5W2X7R9T0V1B11',
+    scheduledStart: {
+      local: '2026-12-13T09:00',
+      timeZone: 'America/New_York',
+      offset: '-05:00',
+      utc: '2026-12-13T14:00:00Z',
+    },
+    cancelled: true,
+  }
+  const nearerActiveDraft: TestDocument = {
+    _id: 'drafts.ev_01K6Z8Y4N3QJ5W2X7R9T0V1B12',
+    _type: 'serviceEvent',
+    eventId: 'ev_01K6Z8Y4N3QJ5W2X7R9T0V1B12',
+    scheduledStart: {
+      local: '2026-12-13T09:00',
+      timeZone: 'America/New_York',
+      offset: '-05:00',
+      utc: '2026-12-13T14:00:00Z',
+    },
+    cancelled: false,
+  }
+  const settings: TestDocument = {
+    _id: 'mediaSettings',
+    _type: 'mediaSettings',
+    socialTitleTemplate: '{title}, {series}',
+    recurringServices: {enabled: true, weeksAhead: 1, wednesday: {enabled: false}},
+  }
+  const now = Date.parse('2026-12-10T17:00:00Z')
+
+  for (const draft of [nearerCancelledDraft, nearerActiveDraft]) {
+    const mem = makeMemoryClient([settings, publishedNineThirty, draft])
+    const planned = await planRecurringServices(mem.client, {now})
+    assert.equal(planned.plan[0].status, 'covered')
+    assert.equal(planned.plan[0].existing?._id, publishedNineThirty._id)
+  }
 })
 
 test('long Wednesday title patterns stay within contract label and slug limits', async () => {

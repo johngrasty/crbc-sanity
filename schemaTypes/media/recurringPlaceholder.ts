@@ -11,8 +11,9 @@
 //   3. If the editor restores the exact placeholder title (or clears the title), any auto-managed
 //      policy and slug revert back to 'manual' and the placeholder slug, while deliberate editor
 //      overrides stay untouched.
-//   4. When published with a non-placeholder title, ClearPlaceholderPublishAction unsets
-//      recurringPlaceholder during publish so it is absent immediately on the published document.
+//   4. When published with a non-placeholder title, ClearPlaceholderPublishAction validates the
+//      draft first and then removes recurringPlaceholder + publishes in a single atomic Sanity
+//      Actions transaction so a refused publish never drops the marker from the draft.
 import {defineField, type SanityDocumentLike} from 'sanity'
 import type {DocumentPatch, FormFollowUp} from '../../structure/documentConfig'
 import {slugify} from './slug'
@@ -24,11 +25,15 @@ export type RecurringPlaceholder = {
   originalSlug?: string
   syncedSlug?: string
   managedPolicy?: ManagedPolicy
+  legacyPolicyFlipped?: boolean
 }
 
 function readPlaceholder(value: unknown): RecurringPlaceholder | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const {title, originalSlug, syncedSlug, managedPolicy} = value as Record<string, unknown>
+  const {title, originalSlug, syncedSlug, managedPolicy, policyFlipped} = value as Record<
+    string,
+    unknown
+  >
   if (typeof title !== 'string' || !title.trim()) return null
   return {
     title,
@@ -37,6 +42,7 @@ function readPlaceholder(value: unknown): RecurringPlaceholder | null {
     syncedSlug: typeof syncedSlug === 'string' && syncedSlug.trim() ? syncedSlug : undefined,
     managedPolicy:
       managedPolicy === 'manual' || managedPolicy === 'auto' ? managedPolicy : undefined,
+    legacyPolicyFlipped: typeof policyFlipped === 'boolean' ? policyFlipped : undefined,
   }
 }
 
@@ -87,10 +93,32 @@ export const recurringPlaceholderPatch: FormFollowUp = ({version, published}) =>
   const currentSlug = currentSlugText(version.slug)
   const titleEdited = currentTitle.length > 0 && currentTitle !== placeholder.title
 
+  // Support legacy markers ({title, syncedSlug, policyFlipped}) gracefully by inferring
+  // originalSlug from the published placeholder slug and managedPolicy from policyFlipped.
+  const publishedSlug =
+    published && publishedTitle === placeholder.title ? currentSlugText(published.slug) : undefined
+  let originalSlug = placeholder.originalSlug
+  if (!originalSlug && publishedSlug) {
+    originalSlug = publishedSlug
+    setValues['recurringPlaceholder.originalSlug'] = originalSlug
+  }
+
+  let managedPolicy = placeholder.managedPolicy
+  if (!managedPolicy && placeholder.legacyPolicyFlipped !== undefined) {
+    unsetPaths.push('recurringPlaceholder.policyFlipped')
+    if (!placeholder.legacyPolicyFlipped) {
+      managedPolicy = 'manual'
+      setValues['recurringPlaceholder.managedPolicy'] = 'manual'
+    } else if (version.publicationPolicy === 'auto') {
+      managedPolicy = 'auto'
+      setValues['recurringPlaceholder.managedPolicy'] = 'auto'
+    }
+  }
+
   // If the editor deliberately changed publicationPolicy away from what we last set, stop managing
   // publicationPolicy so their explicit choice always wins.
-  let managedPolicy = placeholder.managedPolicy
   if (managedPolicy && version.publicationPolicy !== managedPolicy) {
+    delete setValues['recurringPlaceholder.managedPolicy']
     unsetPaths.push('recurringPlaceholder.managedPolicy')
     managedPolicy = undefined
   }
@@ -123,14 +151,9 @@ export const recurringPlaceholderPatch: FormFollowUp = ({version, published}) =>
       setValues['recurringPlaceholder.managedPolicy'] = 'manual'
     }
 
-    if (
-      syncedSlug &&
-      currentSlug === syncedSlug &&
-      placeholder.originalSlug &&
-      placeholder.originalSlug !== currentSlug
-    ) {
-      setValues.slug = {_type: 'slug', current: placeholder.originalSlug}
-      setValues['recurringPlaceholder.syncedSlug'] = placeholder.originalSlug
+    if (syncedSlug && currentSlug === syncedSlug && originalSlug && originalSlug !== currentSlug) {
+      setValues.slug = {_type: 'slug', current: originalSlug}
+      setValues['recurringPlaceholder.syncedSlug'] = originalSlug
     }
   }
 

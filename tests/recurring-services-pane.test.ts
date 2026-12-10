@@ -182,81 +182,147 @@ test('shouldClearRecurringPlaceholderOnPublish clears only for a non-empty real 
   )
 })
 
-test('wrapPublishToClearPlaceholder unsets recurringPlaceholder before original publish when title changed', async () => {
+test('wrapPublishToClearPlaceholder validates first and removes recurringPlaceholder atomically with publish', async () => {
   const events: string[] = []
+  const toasts: Array<{status: string; title: string}> = []
+  let currentDraft: Record<string, unknown> | null = null
+  const currentPublished: Record<string, unknown> = {_id: 'mi_1', _rev: 'pub_rev_1'}
+  let validationMarkers: Array<{level: string; message: string}> = []
+  let actionError: Error | null = null
+
+  const fakeClient = {
+    withConfig: () => fakeClient,
+    fetch: async () => true,
+    action: async (actions: unknown[]) => {
+      events.push(`action:${JSON.stringify(actions)}`)
+      if (actionError) throw actionError
+      return {transactionId: 'tx_1'}
+    },
+  }
+  const ofOnce = <T,>(value: T) => ({
+    subscribe: ({next}: {next: (v: T) => void}) => {
+      next(value)
+      return {unsubscribe: noop}
+    },
+  })
   const fakeStore = {
     pair: {
-      editOperations: () => ({
-        subscribe: ({next}: {next: (ops: unknown) => void}) => {
-          next({
-            patch: {
-              disabled: false,
-              execute: (patches: unknown[]) => events.push(`patch:${JSON.stringify(patches)}`),
-            },
-          })
-          return {unsubscribe: noop}
-        },
-      }),
+      editOperations: () =>
+        ofOnce({
+          commit: {disabled: false, execute: () => events.push('commit')},
+        }),
+      consistencyStatus: () => ofOnce(true),
+      editState: () => ofOnce({ready: true, draft: currentDraft, published: currentPublished}),
     },
   }
   const baseAction = () => ({
     label: 'Publish',
-    onHandle: () => events.push('publish'),
+    onHandle: () => events.push('original-publish'),
   })
-  const Wrapped = wrapPublishToClearPlaceholder(baseAction as never, (() => fakeStore) as never)
+  const Wrapped = wrapPublishToClearPlaceholder(baseAction as never, {
+    useClientHook: (() => fakeClient) as never,
+    useDocumentStoreHook: (() => fakeStore) as never,
+    useWorkspaceHook: (() => ({})) as never,
+    useToastHook: (() => ({
+      push: (t: {status: string; title: string}) => toasts.push(t),
+    })) as never,
+    validate: (async () => validationMarkers) as never,
+  })
   assert.equal(Wrapped.action, 'publish')
 
-  let latestAction: {onHandle?: () => void} | null = null
+  let latestAction: {onHandle?: () => void | Promise<void>} | null = null
   function Harness({draft}: {draft: Record<string, unknown>}) {
+    currentDraft = draft
     latestAction = Wrapped({
       id: 'mi_1',
       type: 'mediaItem',
       draft,
-      published: null,
+      published: currentPublished,
+      onComplete: () => events.push('complete'),
     } as never)
     return null
   }
 
-  // Publishing while title is still the placeholder must NOT unset recurringPlaceholder.
-  const view = await render(
-    createElement(Harness, {
-      draft: {
-        _id: 'drafts.mi_1',
-        _type: 'mediaItem',
-        title: 'Sunday Morning Service - Dec 13, 2026',
-        recurringPlaceholder: {
-          title: 'Sunday Morning Service - Dec 13, 2026',
-          originalSlug: 'sunday-morning-2026-12-13',
-          syncedSlug: 'sunday-morning-2026-12-13',
-          managedPolicy: 'manual',
-        },
-      },
-    }),
-  )
+  // 1. Publishing while title is still the placeholder delegates to original publish untouched.
+  const placeholderDraft = {
+    _id: 'drafts.mi_1',
+    _rev: 'draft_rev_1',
+    _type: 'mediaItem',
+    title: 'Sunday Morning Service - Dec 13, 2026',
+    recurringPlaceholder: {
+      title: 'Sunday Morning Service - Dec 13, 2026',
+      originalSlug: 'sunday-morning-2026-12-13',
+      syncedSlug: 'sunday-morning-2026-12-13',
+      managedPolicy: 'manual',
+    },
+  }
+  const view = await render(createElement(Harness, {draft: placeholderDraft}))
   await flush()
-  ;(latestAction as {onHandle?: () => void} | null)?.onHandle?.()
-  assert.deepEqual(events, ['publish'])
+  await act(async () => {
+    await latestAction?.onHandle?.()
+  })
+  assert.deepEqual(events, ['original-publish'])
 
-  // Publishing with a real title unsets recurringPlaceholder BEFORE original publish runs.
+  // 2. When validation reports an error, Publish refuses without mutating the draft at all.
+  const realTitleDraft = {
+    _id: 'drafts.mi_1',
+    _rev: 'draft_rev_2',
+    _type: 'mediaItem',
+    title: 'Why Bethlehem',
+    recurringPlaceholder: {
+      title: 'Sunday Morning Service - Dec 13, 2026',
+      originalSlug: 'sunday-morning-2026-12-13',
+      syncedSlug: 'why-bethlehem',
+      managedPolicy: 'auto',
+    },
+  }
   events.length = 0
-  await view.rerender(
-    createElement(Harness, {
-      draft: {
-        _id: 'drafts.mi_1',
-        _type: 'mediaItem',
-        title: 'Why Bethlehem',
-        recurringPlaceholder: {
-          title: 'Sunday Morning Service - Dec 13, 2026',
-          originalSlug: 'sunday-morning-2026-12-13',
-          syncedSlug: 'why-bethlehem',
-          managedPolicy: 'auto',
-        },
-      },
-    }),
-  )
+  toasts.length = 0
+  validationMarkers = [{level: 'error', message: 'Missing series'}]
+  await view.rerender(createElement(Harness, {draft: realTitleDraft}))
   await flush()
-  ;(latestAction as {onHandle?: () => void} | null)?.onHandle?.()
-  assert.deepEqual(events, ['patch:[{"unset":["recurringPlaceholder"]}]', 'publish'])
+  await act(async () => {
+    await latestAction?.onHandle?.()
+  })
+  assert.deepEqual(events, ['commit'])
+  assert.equal(toasts[0]?.status, 'error')
+  assert.equal(toasts[0]?.title, 'Validation issues')
+
+  // 3. When validation passes, edit (unset recurringPlaceholder) and publish execute in ONE atomic action.
+  events.length = 0
+  toasts.length = 0
+  validationMarkers = []
+  await act(async () => {
+    await latestAction?.onHandle?.()
+  })
+  assert.equal(events[0], 'commit')
+  assert.equal(events[2], 'complete')
+  const sentActions = JSON.parse(events[1].replace(/^action:/, '')) as Array<Record<string, unknown>>
+  assert.deepEqual(sentActions, [
+    {
+      actionType: 'sanity.action.document.edit',
+      draftId: 'drafts.mi_1',
+      publishedId: 'mi_1',
+      patch: {ifRevisionID: 'draft_rev_2', unset: ['recurringPlaceholder']},
+    },
+    {
+      actionType: 'sanity.action.document.publish',
+      draftId: 'drafts.mi_1',
+      publishedId: 'mi_1',
+      ifPublishedRevisionId: 'pub_rev_1',
+    },
+  ])
+
+  // 4. If Content Lake rejects the atomic action, an error toast surfaces and onComplete is not called.
+  events.length = 0
+  toasts.length = 0
+  actionError = new Error('Referenced document must be published')
+  await act(async () => {
+    await latestAction?.onHandle?.()
+  })
+  assert.equal(events.includes('complete'), false)
+  assert.equal(toasts[0]?.status, 'error')
+  assert.equal(toasts[0]?.title, 'Could not publish')
 
   await view.unmount()
 })
