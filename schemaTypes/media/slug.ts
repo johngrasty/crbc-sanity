@@ -84,7 +84,7 @@ const SLUG_PATTERN = new RegExp(contract.$defs.Slug.pattern)
 // What Generate makes from the title: Sanity's own slugify, speakingurl, which writes Rock & Roll
 // as rock-and-roll, then a hyphen for anything the contract's pattern doesn't allow, such as an
 // underscore.
-const slugify = (title: string) =>
+export const slugify = (title: string) =>
   speakingurl(title, {truncate: SLUG_MAX_LENGTH, symbols: true})
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')

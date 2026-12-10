@@ -9,6 +9,7 @@ import {editorialIdField} from './editorialId'
 import {characterLimit, labelLimit} from './limits'
 import {passagesField} from './passage'
 import {publicationPolicyField} from './publicationPolicy'
+import {recurringPlaceholderField} from './recurringPlaceholder'
 import {CHURCH_TIME_ZONE, isTimeZone, timeZoneMessage} from './timeZone'
 import {slugFields} from './slug'
 import {sourceField} from './source'
@@ -244,6 +245,7 @@ export default defineType({
       "Use this when the church can't show the recording, for example because of music rights. It keeps the item off the website and apps, as an editor hold does.",
     ),
     {...sourceField('mediaItem'), group: 'source'},
+    recurringPlaceholderField,
   ],
   // The public API refuses an item over 200,000 bytes, so Studio refuses one too.
   validation: (rule) => rule.custom(itemSize),

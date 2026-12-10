@@ -968,13 +968,18 @@ export function createHarness({
       }
       const previous: TestDocument = {...shown, _id: target}
       let version = applyPatch(previous, patch)
-      const followUp = followUpPatch(followUpSteps(version._type), {
-        previous,
-        version,
-        published,
-        draft,
-      })
-      if (followUp) version = applyPatch(version, followUp)
+      let prior = previous
+      for (let pass = 0; pass < 3; pass++) {
+        const followUp = followUpPatch(followUpSteps(version._type), {
+          previous: prior,
+          version,
+          published,
+          draft,
+        })
+        if (!followUp) break
+        prior = version
+        version = applyPatch(version, followUp)
+      }
       store(touch(version))
       return structuredClone(dataset.get(target) as TestDocument)
     },
@@ -994,16 +999,29 @@ export function createHarness({
       const schemaType = schema.get(shown._type)
       const locked = schemaType !== undefined && actionsLockForm(schemaType, shown)
       const readOnly = (release !== undefined && !version) || locked
-      const followUp = followUpPatch(followUpSteps(shown._type), {
+      const storedDraft = dataset.get(getDraftId(publishedId)) ?? null
+      const first = followUpPatch(followUpSteps(shown._type), {
         previous: shown,
         version: shown,
         published,
-        draft: dataset.get(getDraftId(publishedId)) ?? null,
+        draft: storedDraft,
         readOnly,
       })
-      if (!followUp) return structuredClone(shown)
+      if (!first) return structuredClone(shown)
       const target = isPublishedId(shown._id) ? getDraftId(publishedId) : shown._id
-      store(touch(applyPatch({...shown, _id: target}, followUp)))
+      let current = applyPatch({...shown, _id: target}, first)
+      for (let pass = 0; pass < 2; pass++) {
+        const next = followUpPatch(followUpSteps(current._type), {
+          previous: current,
+          version: current,
+          published,
+          draft: storedDraft,
+          readOnly,
+        })
+        if (!next) break
+        current = applyPatch(current, next)
+      }
+      store(touch(current))
       return structuredClone(dataset.get(target) as TestDocument)
     },
 

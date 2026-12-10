@@ -18,6 +18,7 @@ import {
   newEditorialId,
 } from '../schemaTypes/media/editorialId'
 import {passageDisplayPatch} from '../schemaTypes/media/passage'
+import {recurringPlaceholderPatch} from '../schemaTypes/media/recurringPlaceholder'
 import {readOnlyTypeNames} from '../schemaTypes/media/readOnlyTypes'
 import {slugHistoryPatch, slugTypes} from '../schemaTypes/media/slug'
 import {nextOccurrence, slotAt, standingSlots} from '../schemaTypes/media/standingSchedule'
@@ -174,7 +175,12 @@ const slugSteps: Partial<Record<string, FormFollowUp[]>> = Object.fromEntries(
 export const formFollowUps: Partial<Record<string, FormFollowUp[]>> = {
   serviceEvent: [fillSlotLength],
   ...slugSteps,
-  mediaItem: [...(slugSteps.mediaItem ?? []), passageDisplayPatch, emptyAudioPatch],
+  mediaItem: [
+    recurringPlaceholderPatch,
+    ...(slugSteps.mediaItem ?? []),
+    passageDisplayPatch,
+    emptyAudioPatch,
+  ],
 }
 for (const type of Object.keys(editorialIds)) {
   formFollowUps[type] = [...(formFollowUps[type] ?? []), keepId]

@@ -35,6 +35,7 @@ import {
 } from 'lucide-react'
 import {AnnouncementHelp} from '../schemaTypes/components/AnnouncementHelp'
 import {SignUpHelp} from '../schemaTypes/components/SignUpHelp'
+import {RecurringServicesPane} from './RecurringServicesPane'
 
 // A service event that isn't cancelled, and whether it has ended: its UTC start plus its
 // expected length is past. A service still running counts as upcoming, and so does a draft
@@ -225,6 +226,15 @@ export const deskStructure = (S: StructureBuilder, context: StructureResolverCon
                 .id('mediaSettings')
                 .icon(SlidersHorizontal)
                 .child(S.document().schemaType('mediaSettings').documentId('mediaSettings')),
+              S.listItem()
+                .title('Recurring services')
+                .id('recurringServices')
+                .icon(CalendarClock)
+                .child(
+                  S.component(RecurringServicesPane)
+                    .id('recurringServicesPane')
+                    .title('Recurring services'),
+                ),
             ]),
         ),
 
