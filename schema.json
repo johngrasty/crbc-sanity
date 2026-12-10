@@ -2806,6 +2806,13 @@
         },
         "optional": false
       },
+      "hidden": {
+        "type": "objectAttribute",
+        "value": {
+          "type": "boolean"
+        },
+        "optional": true
+      },
       "manualOrder": {
         "type": "objectAttribute",
         "value": {

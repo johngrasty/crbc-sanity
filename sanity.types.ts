@@ -463,6 +463,7 @@ export type Series = {
     }
   }
   ordering: 'newestFirst' | 'oldestFirst' | 'manual'
+  hidden?: boolean
   manualOrder?: Array<
     {
       _key: string

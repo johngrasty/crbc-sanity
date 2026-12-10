@@ -959,3 +959,13 @@ test("a series row shows its title and thumbnail, or a placeholder title when th
   })
   assert.deepEqual(studio.preview({_id: 'new', _type: 'series'}), {title: 'Untitled series'})
 })
+
+test('a new series starts visible (hidden: false) and can be hidden from series lists', async () => {
+  const studio = createHarness()
+  const created = await studio.create('series')
+  assert.equal(created.hidden, false)
+  const hiddenMarkers = await studio.validate(
+    series({_id: 'drafts.catchall', slug: slug('sermons'), title: 'Sermons', hidden: true}),
+  )
+  assert.deepEqual(errorsAt(hiddenMarkers, 'hidden'), [])
+})
