@@ -3954,6 +3954,13 @@
               },
               "optional": true
             },
+            "originalSlug": {
+              "type": "objectAttribute",
+              "value": {
+                "type": "string"
+              },
+              "optional": true
+            },
             "syncedSlug": {
               "type": "objectAttribute",
               "value": {
@@ -3961,10 +3968,10 @@
               },
               "optional": true
             },
-            "policyFlipped": {
+            "managedPolicy": {
               "type": "objectAttribute",
               "value": {
-                "type": "boolean"
+                "type": "string"
               },
               "optional": true
             }

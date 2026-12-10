@@ -47,6 +47,7 @@ export type ResolvedSlotConfig = {
 
 export type ResolvedRecurringConfig = {
   enabled: boolean
+  configuredWeeksAhead: number
   weeksAhead: number
   slots: Record<RecurringSlotId, ResolvedSlotConfig>
 }
@@ -70,10 +71,11 @@ export type ExistingEventSummary = {
 
 export type PlannedSlot = {
   occurrence: SlotOccurrence
-  status: 'missing' | 'covered' | 'cancelled' | 'disabled'
+  status: 'missing' | 'covered' | 'draft' | 'cancelled' | 'disabled'
   existing?: ExistingEventSummary
   plannedTitle: string
   plannedPolicy: 'auto' | 'manual'
+  hasDefaultSeries: boolean
 }
 
 export type GeneratedPair = {
@@ -107,18 +109,22 @@ function uniqueRefIds(refs: ReferenceInput[] | undefined): string[] {
   return ids
 }
 
+function parseWeeksAhead(rawWeeks: unknown): number {
+  return typeof rawWeeks === 'number' &&
+    Number.isInteger(rawWeeks) &&
+    rawWeeks >= MIN_WEEKS_AHEAD &&
+    rawWeeks <= MAX_WEEKS_AHEAD
+    ? rawWeeks
+    : DEFAULT_WEEKS_AHEAD
+}
+
 export function normalizeRecurringConfig(
   raw: RecurringServicesConfigInput | null | undefined,
   weeksAheadOverride?: number,
 ): ResolvedRecurringConfig {
-  const rawWeeks = weeksAheadOverride ?? raw?.weeksAhead
+  const configuredWeeksAhead = parseWeeksAhead(raw?.weeksAhead)
   const weeksAhead =
-    typeof rawWeeks === 'number' &&
-    Number.isInteger(rawWeeks) &&
-    rawWeeks >= MIN_WEEKS_AHEAD &&
-    rawWeeks <= MAX_WEEKS_AHEAD
-      ? rawWeeks
-      : DEFAULT_WEEKS_AHEAD
+    weeksAheadOverride !== undefined ? parseWeeksAhead(weeksAheadOverride) : configuredWeeksAhead
 
   const slotConfig = (
     input: RecurringSlotConfigInput | undefined,
@@ -135,6 +141,7 @@ export function normalizeRecurringConfig(
 
   return {
     enabled: raw?.enabled !== false,
+    configuredWeeksAhead,
     weeksAhead,
     slots: {
       'sunday-morning': slotConfig(raw?.sunday, DEFAULT_SUNDAY_TITLE_PATTERN),
@@ -307,8 +314,8 @@ function matchingEventFor(
   occurrence: SlotOccurrence,
   deterministicEventId: string,
   existingEvents: ExistingEventSummary[],
-): ExistingEventSummary | undefined {
-  let best: {event: ExistingEventSummary; distance: number} | undefined
+): {event: ExistingEventSummary; hasPublished: boolean} | undefined {
+  const inWindow: Array<{event: ExistingEventSummary; distance: number}> = []
   for (const event of existingEvents) {
     const utc = event.scheduledStart?.utc
     if (typeof utc !== 'string') continue
@@ -316,15 +323,21 @@ function matchingEventFor(
     if (Number.isNaN(ms)) continue
     const distance = Math.abs(ms - occurrence.startMs)
     if (distance > STANDING_WINDOW_MS) continue
-    if (
-      !best ||
-      distance < best.distance ||
-      (distance === best.distance && isDraftDoc(event) && !isDraftDoc(best.event))
-    ) {
-      best = {event, distance}
+    inWindow.push({event, distance})
+  }
+  if (inWindow.length > 0) {
+    inWindow.sort((a, b) => {
+      if (a.distance !== b.distance) return a.distance - b.distance
+      if (isDraftDoc(a.event) !== isDraftDoc(b.event)) return isDraftDoc(a.event) ? -1 : 1
+      return 0
+    })
+    return {
+      event: inWindow[0].event,
+      hasPublished: inWindow.some(
+        (entry) => !isDraftDoc(entry.event) && entry.event.cancelled !== true,
+      ),
     }
   }
-  if (best) return best.event
 
   // If a previously generated event for this slot was rescheduled outside the +-4h window, keep
   // recognizing it by its deterministic eventId so we never create a duplicate for the same slot.
@@ -334,14 +347,18 @@ function matchingEventFor(
       event._id === deterministicEventId ||
       event._id === `drafts.${deterministicEventId}`,
   )
-  return sameId.find(isDraftDoc) ?? sameId[0]
+  if (sameId.length === 0) return undefined
+  return {
+    event: sameId.find(isDraftDoc) ?? sameId[0],
+    hasPublished: sameId.some((event) => !isDraftDoc(event) && event.cancelled !== true),
+  }
 }
 
 const SETTINGS_QUERY = `*[_id == "mediaSettings"][0].recurringServices`
 
 const EVENTS_IN_RANGE_QUERY = `*[
   _type == "serviceEvent" && (
-    (defined(scheduledStart.utc) && scheduledStart.utc >= $from && scheduledStart.utc <= $to) ||
+    (defined(scheduledStart.utc) && dateTime(scheduledStart.utc) >= dateTime($from) && dateTime(scheduledStart.utc) <= dateTime($to)) ||
     eventId in $eventIds ||
     _id in $docIds
   )
@@ -414,14 +431,22 @@ export async function planRecurringServices(
     const plannedTitle = renderSlotTitle(slotCfg.titlePattern, occurrence.date)
     const plannedPolicy: 'auto' | 'manual' =
       occurrence.slot === 'sunday-morning' ? 'manual' : 'auto'
+    const hasDefaultSeries = slotCfg.seriesIds.length > 0
     const matched = matchingEventFor(occurrence, eventIds[index], existing)
     if (matched) {
+      const status =
+        matched.event.cancelled === true
+          ? 'cancelled'
+          : matched.hasPublished
+            ? 'covered'
+            : 'draft'
       return {
         occurrence,
-        status: matched.cancelled === true ? 'cancelled' : 'covered',
-        existing: matched,
+        status,
+        existing: matched.event,
         plannedTitle,
         plannedPolicy,
+        hasDefaultSeries,
       }
     }
     const enabled = (options.ignoreMasterDisabled ? true : config.enabled) && slotCfg.enabled
@@ -430,6 +455,7 @@ export async function planRecurringServices(
       status: enabled ? 'missing' : 'disabled',
       plannedTitle,
       plannedPolicy,
+      hasDefaultSeries,
     }
   })
 
@@ -519,8 +545,9 @@ export async function generateRecurringServices(
         ? {
             recurringPlaceholder: {
               title: plannedTitle,
+              originalSlug: slug,
               syncedSlug: slug,
-              policyFlipped: false,
+              managedPolicy: 'manual',
             },
           }
         : {}),

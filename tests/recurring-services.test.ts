@@ -81,8 +81,9 @@ test('editing a generated Sunday placeholder title flips publicationPolicy to au
     publicationPolicy: 'manual',
     recurringPlaceholder: {
       title: placeholderTitle,
+      originalSlug: placeholderSlug,
       syncedSlug: placeholderSlug,
-      policyFlipped: false,
+      managedPolicy: 'manual',
     },
   }
 
@@ -120,12 +121,66 @@ test('editing a generated Sunday placeholder title flips publicationPolicy to au
   const afterCustom = await studio.edit(published._id, {set: {title: 'Another Title'}})
   assert.deepEqual(afterCustom.slug, slug('bethlehem-2026'))
 
-  // Publishing with a real title and editing later clears recurringPlaceholder permanently.
-  await studio.publish(published._id)
+  // Publishing with a real title clears recurringPlaceholder immediately on the published doc.
+  const publishedReal = await studio.publish(published._id)
+  assert.equal(publishedReal.recurringPlaceholder, undefined)
+  assert.equal(publishedReal.publicationPolicy, 'manual')
+  assert.deepEqual(publishedReal.slug, slug('bethlehem-2026'))
+
   const postPublish = await studio.edit(published._id, {set: {title: 'Post Publish Edit'}})
   assert.equal(postPublish.recurringPlaceholder, undefined)
   assert.equal(postPublish.publicationPolicy, 'manual')
   assert.deepEqual(postPublish.slug, slug('bethlehem-2026'))
+})
+
+test('restoring a generated Sunday placeholder title reverts managed policy and slug while keeping deliberate overrides', async () => {
+  const placeholderTitle = 'Sunday Morning Service - Dec 13, 2026'
+  const placeholderSlug = 'sunday-morning-2026-12-13'
+  const baseDoc: TestDocument = {
+    _id: 'mi_01K6Z8Y4N3QJ5W2X7R9T0V1B2C',
+    _type: 'mediaItem',
+    contentId: 'mi_01K6Z8Y4N3QJ5W2X7R9T0V1B2C',
+    kind: 'service',
+    title: placeholderTitle,
+    slug: slug(placeholderSlug),
+    serviceDate: '2026-12-13',
+    serviceTimezone: 'America/New_York',
+    publicationPolicy: 'manual',
+    recurringPlaceholder: {
+      title: placeholderTitle,
+      originalSlug: placeholderSlug,
+      syncedSlug: placeholderSlug,
+      managedPolicy: 'manual',
+    },
+  }
+
+  // Case 1: Edit title -> restore exact placeholder title -> policy reverts to manual, slug reverts cleanly.
+  const studio = createHarness({documents: [baseDoc]})
+  const edited = await studio.edit(baseDoc._id, {set: {title: 'Why Bethlehem'}})
+  assert.equal(edited.publicationPolicy, 'auto')
+  assert.deepEqual(edited.slug, slug('why-bethlehem'))
+
+  const restored = await studio.edit(baseDoc._id, {set: {title: placeholderTitle}})
+  assert.equal(restored.publicationPolicy, 'manual')
+  assert.deepEqual(restored.slug, slug(placeholderSlug))
+  assert.deepEqual(history(restored), [])
+
+  // Publishing with the restored placeholder title keeps manual policy and keeps placeholder tracking.
+  const republishedPlaceholder = await studio.publish(baseDoc._id)
+  assert.equal(republishedPlaceholder.publicationPolicy, 'manual')
+  assert.deepEqual(republishedPlaceholder.slug, slug(placeholderSlug))
+  assert.ok(republishedPlaceholder.recurringPlaceholder)
+
+  // Case 2: Deliberately setting publicationPolicy = 'auto' or customizing slug survives restoring the placeholder title.
+  const studioOverride = createHarness({documents: [structuredClone(baseDoc)]})
+  await studioOverride.edit(baseDoc._id, {set: {publicationPolicy: 'auto'}})
+  await studioOverride.edit(baseDoc._id, {set: {title: 'Why Bethlehem'}})
+  await studioOverride.edit(baseDoc._id, {set: {slug: slug('custom-christmas')}})
+  const restoredWithOverrides = await studioOverride.edit(baseDoc._id, {
+    set: {title: placeholderTitle},
+  })
+  assert.equal(restoredWithOverrides.publicationPolicy, 'auto')
+  assert.deepEqual(restoredWithOverrides.slug, slug('custom-christmas'))
 })
 
 test('a reserved title like "Series" never overwrites a placeholder slug with the reserved /media/series slug', async () => {
@@ -143,8 +198,9 @@ test('a reserved title like "Series" never overwrites a placeholder slug with th
     publicationPolicy: 'manual',
     recurringPlaceholder: {
       title: placeholderTitle,
+      originalSlug: placeholderSlug,
       syncedSlug: placeholderSlug,
-      policyFlipped: false,
+      managedPolicy: 'manual',
     },
   }
   const studio = createHarness({documents: [doc]})
@@ -167,8 +223,9 @@ test('duplicating a generated Sunday placeholder drops recurringPlaceholder', as
     publicationPolicy: 'manual',
     recurringPlaceholder: {
       title: 'Sunday Morning Service - Dec 13, 2026',
+      originalSlug: 'sunday-morning-2026-12-13',
       syncedSlug: 'sunday-morning-2026-12-13',
-      policyFlipped: false,
+      managedPolicy: 'manual',
     },
   }
   const studio = createHarness({documents: [doc]})
@@ -357,12 +414,12 @@ test('generateRecurringServices creates valid pairs, skips covered/moved/draft/c
 
   const planOnly = await planRecurringServices(mem.client, {now})
   assert.deepEqual(
-    planOnly.plan.map((p) => [p.occurrence.slot, p.occurrence.date, p.status]),
+    planOnly.plan.map((p) => [p.occurrence.slot, p.occurrence.date, p.status, p.hasDefaultSeries]),
     [
-      ['sunday-morning', '2026-12-13', 'missing'],
-      ['wednesday-night', '2026-12-16', 'missing'],
-      ['sunday-morning', '2026-12-20', 'covered'],
-      ['wednesday-night', '2026-12-23', 'cancelled'],
+      ['sunday-morning', '2026-12-13', 'missing', true],
+      ['wednesday-night', '2026-12-16', 'missing', true],
+      ['sunday-morning', '2026-12-20', 'draft', true],
+      ['wednesday-night', '2026-12-23', 'cancelled', true],
     ],
   )
 
@@ -401,6 +458,56 @@ test('generateRecurringServices creates valid pairs, skips covered/moved/draft/c
   assert.equal(afterMove.created.length, 0)
   assert.equal(afterMove.plan[0].status, 'covered')
   assert.equal(afterMove.plan[0].existing?._id, sundayPair.eventId)
+})
+
+test('planRecurringServices matches events at the exact +-4h inclusive boundary without milliseconds', async () => {
+  const boundaryLowerSun: TestDocument = {
+    _id: 'ev_01K6Z8Y4N3QJ5W2X7R9T0V1B01',
+    _type: 'serviceEvent',
+    eventId: 'ev_01K6Z8Y4N3QJ5W2X7R9T0V1B01',
+    // Exactly 4h before Sun Dec 13, 2026 09:00 EST (14:00Z) -> 10:00:00Z (no .000).
+    scheduledStart: {
+      local: '2026-12-13T05:00',
+      timeZone: 'America/New_York',
+      offset: '-05:00',
+      utc: '2026-12-13T10:00:00Z',
+    },
+    cancelled: false,
+  }
+  const boundaryUpperWed: TestDocument = {
+    _id: 'ev_01K6Z8Y4N3QJ5W2X7R9T0V1B02',
+    _type: 'serviceEvent',
+    eventId: 'ev_01K6Z8Y4N3QJ5W2X7R9T0V1B02',
+    // Exactly 4h after Wed Dec 16, 2026 18:30 EST (23:30Z) -> Dec 17 03:30:00Z (no .000).
+    scheduledStart: {
+      local: '2026-12-16T22:30',
+      timeZone: 'America/New_York',
+      offset: '-05:00',
+      utc: '2026-12-17T03:30:00Z',
+    },
+    cancelled: true,
+  }
+  const mem = makeMemoryClient([
+    {
+      _id: 'mediaSettings',
+      _type: 'mediaSettings',
+      socialTitleTemplate: '{title}, {series}',
+      recurringServices: {enabled: true, weeksAhead: 1},
+    },
+    boundaryLowerSun,
+    boundaryUpperWed,
+  ])
+  const now = Date.parse('2026-12-10T17:00:00Z')
+  const planned = await planRecurringServices(mem.client, {now})
+  assert.deepEqual(
+    planned.plan.map((p) => [p.occurrence.slot, p.occurrence.date, p.status]),
+    [
+      ['sunday-morning', '2026-12-13', 'covered'],
+      ['wednesday-night', '2026-12-16', 'cancelled'],
+    ],
+  )
+  const generated = await generateRecurringServices(mem.client, {now})
+  assert.equal(generated.created.length, 0)
 })
 
 test('long Wednesday title patterns stay within contract label and slug limits', async () => {

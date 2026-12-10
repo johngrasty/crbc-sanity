@@ -661,8 +661,9 @@ export type MediaItem = {
   }
   recurringPlaceholder?: {
     title?: string
+    originalSlug?: string
     syncedSlug?: string
-    policyFlipped?: boolean
+    managedPolicy?: string
   }
 }
 

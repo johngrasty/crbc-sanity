@@ -65,6 +65,7 @@ import {schemaTypes} from '../schemaTypes'
 import {deskStructure} from '../structure/deskStructure'
 import {duplicateWithFreshIds} from '../schemaTypes/media/duplicate'
 import {editorialIdFor, idToAssign} from '../schemaTypes/media/editorialId'
+import {shouldClearRecurringPlaceholderOnPublish} from '../schemaTypes/media/recurringPlaceholder'
 import {readOnlyType} from '../schemaTypes/media/readOnlyType'
 import {
   documentActions,
@@ -1129,6 +1130,9 @@ export function createHarness({
         throw new Error(`${pending._id} has validation errors:\n${list}`)
       }
       const published = strengthenOnPublish({...pending, _id: publishedId}) as TestDocument
+      if (published._type === 'mediaItem' && shouldClearRecurringPlaceholderOnPublish(published)) {
+        delete published.recurringPlaceholder
+      }
       // Content Lake checks the ID the reference names. It must be a published ID, never a draft
       // or version ID, and that document must exist, or have a version in this release.
       const missing = [...new Set(strongReferences(published))].filter(

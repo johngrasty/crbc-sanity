@@ -10,6 +10,7 @@ import {useRouter} from 'sanity/router'
 import {
   generateRecurringServices,
   planRecurringServices,
+  type MinimalSanityClient,
   type PlannedSlot,
   type ResolvedRecurringConfig,
 } from '../schemaTypes/media/recurringServices'
@@ -33,19 +34,29 @@ const STATUS_BADGE: Record<
   {tone: 'positive' | 'caution' | 'default' | 'primary'; label: string}
 > = {
   covered: {tone: 'positive', label: 'Scheduled'},
+  draft: {tone: 'caution', label: 'Draft · publish to schedule'},
   cancelled: {tone: 'default', label: 'Cancelled'},
   disabled: {tone: 'default', label: 'Paused'},
   missing: {tone: 'caution', label: 'Missing'},
 }
 
-export function RecurringServicesPane() {
-  const client = useClient({apiVersion: API_VERSION})
-  const router = useRouter()
-  const toast = useToast()
+export type RecurringServicesViewProps = {
+  client: MinimalSanityClient
+  onOpenEvent: (publishedId: string) => void
+  onToast: (params: {status: 'success' | 'error'; title: string; description?: string}) => void
+  now?: () => number
+}
 
+export function RecurringServicesView({
+  client,
+  onOpenEvent,
+  onToast,
+  now,
+}: RecurringServicesViewProps) {
   const [weeksOverride, setWeeksOverride] = useState<number | undefined>(undefined)
   const [config, setConfig] = useState<ResolvedRecurringConfig | null>(null)
   const [plan, setPlan] = useState<PlannedSlot[]>([])
+  const [loadedHorizon, setLoadedHorizon] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -65,37 +76,55 @@ export function RecurringServicesPane() {
     setError(null)
     try {
       const result = await planRecurringServices(client, {
+        now: now?.(),
         weeksAheadOverride: weeksOverride,
       })
       if (!mountedRef.current || seq !== requestSeqRef.current) return
       setConfig(result.config)
       setPlan(result.plan)
+      setLoadedHorizon(result.config.weeksAhead)
     } catch (err) {
       if (!mountedRef.current || seq !== requestSeqRef.current) return
+      setLoadedHorizon(null)
       setError(err instanceof Error ? err.message : 'Could not load upcoming services.')
     } finally {
       if (mountedRef.current && seq === requestSeqRef.current) {
         setLoading(false)
       }
     }
-  }, [client, weeksOverride])
+  }, [client, now, weeksOverride])
 
   useEffect(() => {
     void refresh()
   }, [refresh])
 
-  const missingCount = plan.filter((item) => item.status === 'missing').length
-  const selectedWeeks = weeksOverride ?? config?.weeksAhead ?? 4
-  const weekOptions = [...new Set([selectedWeeks, 4, 8, 12])].sort((a, b) => a - b)
+  const configuredWeeks = config?.configuredWeeksAhead ?? 4
+  const selectedWeeks = weeksOverride ?? configuredWeeks
+  const weekOptions = [...new Set([configuredWeeks, selectedWeeks, 4, 8, 12])].sort((a, b) => a - b)
+
+  const planMatchesHorizon = loadedHorizon !== null && loadedHorizon === selectedWeeks && !error
+  const missingCount = planMatchesHorizon
+    ? plan.filter((item) => item.status === 'missing').length
+    : 0
+  const canGenerate = !loading && !generating && planMatchesHorizon && missingCount > 0
+
+  const missingSeriesAutoSlots = planMatchesHorizon
+    ? plan.some(
+        (item) =>
+          item.status === 'missing' && item.plannedPolicy === 'auto' && !item.hasDefaultSeries,
+      )
+    : false
 
   const handleGenerate = async () => {
+    if (!canGenerate || loadedHorizon === null) return
     setGenerating(true)
     setError(null)
     try {
       const result = await generateRecurringServices(client, {
-        weeksAheadOverride: weeksOverride,
+        now: now?.(),
+        weeksAheadOverride: loadedHorizon,
       })
-      toast.push({
+      onToast({
         status: 'success',
         title:
           result.created.length === 1
@@ -110,11 +139,21 @@ export function RecurringServicesPane() {
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Could not create recurring services.'
       if (mountedRef.current) setError(message)
-      toast.push({status: 'error', title: 'Generation failed', description: message})
+      onToast({status: 'error', title: 'Generation failed', description: message})
     } finally {
       if (mountedRef.current) setGenerating(false)
     }
   }
+
+  const generateLabel = generating
+    ? 'Generating...'
+    : !planMatchesHorizon
+      ? loading
+        ? 'Checking...'
+        : 'Refresh to check'
+      : missingCount > 0
+        ? `Generate ${missingCount} missing`
+        : 'All scheduled'
 
   return (
     <Box padding={4}>
@@ -151,15 +190,9 @@ export function RecurringServicesPane() {
             <Button
               tone="primary"
               icon={CalendarPlus}
-              text={
-                generating
-                  ? 'Generating...'
-                  : missingCount > 0
-                    ? `Generate ${missingCount} missing`
-                    : 'All scheduled'
-              }
+              text={generateLabel}
               onClick={() => void handleGenerate()}
-              disabled={loading || generating || missingCount === 0}
+              disabled={!canGenerate}
             />
           </Flex>
         </Flex>
@@ -169,6 +202,15 @@ export function RecurringServicesPane() {
             <Text size={1}>
               Automatic recurring scheduling is turned off in Media settings. Re-enable it there to
               generate missing services.
+            </Text>
+          </Card>
+        )}
+
+        {missingSeriesAutoSlots && (
+          <Card padding={3} radius={2} tone="caution" border>
+            <Text size={1}>
+              Add at least one default series in Media settings (and publish) so generated
+              auto-publish services pass the publishing gate without a hold.
             </Text>
           </Card>
         )}
@@ -196,7 +238,7 @@ export function RecurringServicesPane() {
                   padding={3}
                   radius={2}
                   border
-                  tone={item.status === 'missing' ? 'caution' : 'default'}
+                  tone={item.status === 'missing' || item.status === 'draft' ? 'caution' : 'default'}
                 >
                   <Flex align="center" justify="space-between" gap={3} wrap="wrap">
                     <Stack gap={2}>
@@ -206,16 +248,26 @@ export function RecurringServicesPane() {
                         </Text>
                         <Badge tone={badge.tone}>{badge.label}</Badge>
                         {item.status === 'missing' && (
-                          <Badge tone="primary">
+                          <Badge
+                            tone={
+                              item.plannedPolicy === 'auto' && !item.hasDefaultSeries
+                                ? 'caution'
+                                : 'primary'
+                            }
+                          >
                             {item.plannedPolicy === 'manual'
                               ? 'Manual until title edited'
-                              : 'Auto-publish'}
+                              : item.hasDefaultSeries
+                                ? 'Auto-publish'
+                                : 'Auto-publish (needs default series)'}
                           </Badge>
                         )}
                       </Flex>
                       <Text size={1} muted>
                         {item.existing
-                          ? item.existing.mediaItemTitle || 'Linked service event'
+                          ? item.status === 'draft'
+                            ? `${item.existing.mediaItemTitle || 'Draft service event'} · unpublished draft`
+                            : item.existing.mediaItemTitle || 'Linked service event'
                           : `${item.plannedTitle} · YouTube + Facebook`}
                       </Text>
                     </Stack>
@@ -223,12 +275,7 @@ export function RecurringServicesPane() {
                       <Button
                         mode="ghost"
                         text="Open event"
-                        onClick={() =>
-                          router.navigateIntent('edit', {
-                            id: getPublishedId(item.existing!._id),
-                            type: 'serviceEvent',
-                          })
-                        }
+                        onClick={() => onOpenEvent(getPublishedId(item.existing!._id))}
                       />
                     )}
                   </Flex>
@@ -239,5 +286,26 @@ export function RecurringServicesPane() {
         )}
       </Stack>
     </Box>
+  )
+}
+
+export function RecurringServicesPane() {
+  const client = useClient({apiVersion: API_VERSION})
+  const router = useRouter()
+  const toast = useToast()
+
+  const handleOpenEvent = useCallback(
+    (publishedId: string) => {
+      router.navigateIntent('edit', {id: publishedId, type: 'serviceEvent'})
+    },
+    [router],
+  )
+
+  return (
+    <RecurringServicesView
+      client={client}
+      onOpenEvent={handleOpenEvent}
+      onToast={(params) => toast.push(params)}
+    />
   )
 }

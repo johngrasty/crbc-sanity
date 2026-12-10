@@ -1,9 +1,16 @@
 import {useToast} from '@sanity/ui/toast'
 import {Copy, Eye} from 'lucide-react'
-import {useState} from 'react'
-import {getPublishedId, useClient, type DocumentActionComponent} from 'sanity'
+import {useEffect, useRef, useState} from 'react'
+import {
+  getPublishedId,
+  useClient,
+  useDocumentStore,
+  type DocumentActionComponent,
+  type OperationsAPI,
+} from 'sanity'
 import {useRouter} from 'sanity/router'
 import {duplicateWithFreshIds} from '../schemaTypes/media/duplicate'
+import {shouldClearRecurringPlaceholderOnPublish} from '../schemaTypes/media/recurringPlaceholder'
 import {createDocumentPreviewUrl, documentSlug, previewableTypes} from './preview'
 
 // Stands in for Sanity's Duplicate on the editorial types. duplicateWithFreshIds makes the copy,
@@ -46,6 +53,52 @@ export const FreshIdDuplicateAction: DocumentActionComponent = (props) => {
 // disables any action without a name it knows on a document linked to Canvas.
 FreshIdDuplicateAction.action = 'duplicate'
 FreshIdDuplicateAction.displayName = 'FreshIdDuplicateAction'
+
+// Wraps Sanity's Publish action on mediaItem so publishing a recurring Sunday placeholder after
+// replacing its title unsets recurringPlaceholder as part of the same publish flow. Sanity's
+// documentStore serializes pair operations per publishedId and flushes draft patches before
+// calling the publish action, so the published document never retains the placeholder marker.
+export function wrapPublishToClearPlaceholder(
+  originalPublishAction: DocumentActionComponent,
+  readDocumentStore: typeof useDocumentStore = useDocumentStore,
+): DocumentActionComponent {
+  const ClearPlaceholderPublishAction: DocumentActionComponent = (props) => {
+    const documentStore = readDocumentStore()
+    const opsRef = useRef<OperationsAPI | null>(null)
+    useEffect(() => {
+      const subscription = documentStore.pair
+        .editOperations(props.id, props.type, props.release)
+        .subscribe({
+          next: (ops) => {
+            opsRef.current = ops
+          },
+        })
+      return () => {
+        subscription.unsubscribe()
+        opsRef.current = null
+      }
+    }, [documentStore, props.id, props.release, props.type])
+
+    const original = originalPublishAction(props)
+    if (!original) return null
+    return {
+      ...original,
+      onHandle: () => {
+        const candidate = props.version ?? props.draft ?? props.published
+        if (shouldClearRecurringPlaceholderOnPublish(candidate)) {
+          const ops = opsRef.current
+          if (ops && !ops.patch.disabled) {
+            ops.patch.execute([{unset: ['recurringPlaceholder']}])
+          }
+        }
+        original.onHandle?.()
+      },
+    }
+  }
+  ClearPlaceholderPublishAction.action = 'publish'
+  ClearPlaceholderPublishAction.displayName = 'ClearPlaceholderPublishAction'
+  return ClearPlaceholderPublishAction
+}
 
 export const PreviewAction: DocumentActionComponent = (props) => {
   const client = useClient({apiVersion: '2025-02-19'})
