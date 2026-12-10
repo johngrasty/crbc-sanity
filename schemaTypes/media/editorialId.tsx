@@ -8,10 +8,10 @@ import {
   getPublishedId,
   isVersionId,
   set,
-  useEditState,
   useFormValue,
   type StringInputProps,
 } from 'sanity'
+import {useStoredVersions} from '../../structure/useStoredVersions'
 import {ID_PREFIXES, isId, type IdKind} from '../../media-contract/src/ids'
 
 type EditorialIdKind = Extract<IdKind, 'content' | 'series' | 'speaker' | 'topic' | 'event'>
@@ -86,7 +86,7 @@ export function idToAssign(
 function idInput(type: EditorialType, {field, kind, label, noun}: EditorialId) {
   function EditorialIdInput({value, onChange, readOnly}: StringInputProps) {
     const documentId = String(useFormValue(['_id']) ?? '')
-    const {draft, published} = useEditState(getPublishedId(documentId), type)
+    const {draft, published} = useStoredVersions(getPublishedId(documentId), type)
     if (value) {
       return (
         <Card padding={3} radius={2} border tone="transparent">

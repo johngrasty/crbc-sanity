@@ -5,14 +5,11 @@ import {createHarness, type Marker, type TestDocument} from './harness.ts'
 const errorsAt = (markers: Marker[], path: string) =>
   markers.filter((marker) => marker.level === 'error' && marker.path === path)
 
-// What Sanity 4.22.1's plugin chain hands the root resolver for each versionType, with the
-// structure tool, tasks, canvas and legacy Scheduled Publishing. Unnamed actions show their
-// displayName. schedule is the
-// legacy ScheduleAction, which shows nothing until a workspace turns Scheduled Publishing on or the
-// dataset has used it, and neither has.
+// What Sanity 7's plugin chain hands the root resolver for each versionType, with the
+// structure tool, tasks and canvas (Sanity 7 dropped the legacy Scheduled Publishing action).
+// Unnamed actions show their displayName.
 const draftDefaults = [
   'publish',
-  'schedule',
   'unpublish',
   'duplicate',
   'restore',
@@ -41,7 +38,6 @@ const sanityDefaults = {
   version: draftDefaults,
   'scheduled-draft': [
     'publish',
-    'schedule',
     'unpublish',
     'duplicate',
     'restore',
@@ -51,7 +47,6 @@ const sanityDefaults = {
   ],
   revision: [
     'publish',
-    'schedule',
     'unpublish',
     'duplicate',
     'restore',

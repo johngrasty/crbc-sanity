@@ -8,13 +8,13 @@ import {
   isVersionId,
   set,
   unset,
-  useEditState,
   type InputProps,
   type ObjectInputProps,
   type SanityDocumentLike,
 } from 'sanity'
 import type {DocumentPatch, FormFollowUp} from './documentConfig'
 import {parsePatchPath} from './patchPath'
+import {useStoredVersions, type UseStoredVersions} from './useStoredVersions'
 
 // The one patch the form applies to the version it shows, from every step in order, or null
 // when there's nothing to change. The runner and the harness both call this. It's null while the
@@ -48,11 +48,9 @@ const MAX_SENDS_PER_REVISION = 3
 type SendCounts = {id: string; rev: unknown; byPatch: Map<string, number>}
 
 // What the runner reads about the document's stored versions. In Studio that's Sanity's
-// useEditState. DOM tests pass their own, because jsdom has no document store.
-export type UseStoredVersions = (
-  publishedId: string,
-  typeName: string,
-) => {draft: SanityDocumentLike | null; published: SanityDocumentLike | null; ready: boolean}
+// documentStore.pair.editState via useStoredVersions. DOM tests pass their own, because jsdom
+// has no document store.
+export type {UseStoredVersions}
 
 type FollowUpsProps = ObjectInputProps & {
   steps: FormFollowUp[]
@@ -112,7 +110,7 @@ function FollowUps({steps, useStoredVersions, ...props}: FollowUpsProps) {
 // document type that has follow-up steps.
 export function formFollowUpInput(
   followUps: Partial<Record<string, FormFollowUp[]>>,
-  useStoredVersions: UseStoredVersions = useEditState,
+  readStoredVersions: UseStoredVersions = useStoredVersions,
 ) {
   return function FormFollowUpInput(props: InputProps) {
     const steps = followUps[props.schemaType.name]
@@ -123,7 +121,7 @@ export function formFollowUpInput(
       <FollowUps
         {...(props as ObjectInputProps)}
         steps={steps}
-        useStoredVersions={useStoredVersions}
+        useStoredVersions={readStoredVersions}
       />
     )
   }
