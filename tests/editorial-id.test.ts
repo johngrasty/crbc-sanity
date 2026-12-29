@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
+import {DescriptorConverter} from '@sanity/schema/_internal'
+import {createSchema} from 'sanity'
 import {ID_PREFIXES, isId} from '../media-contract/src/ids.ts'
 import {
   editorialIdPattern,
   editorialIds,
   type EditorialType,
 } from '../schemaTypes/media/editorialId.tsx'
+import {schemaTypes} from '../schemaTypes'
 import {createHarness, type Marker, type TestDocument} from './harness.ts'
 
 const P = 'mi_01K6Z8Y4N3QJ5W2X7R9T0V1B2C'
@@ -400,5 +403,32 @@ test('valid editorial IDs pass built-in validation for all five types', async ()
       `${type} built-in`,
     )
     assert.deepEqual(fieldErrors(await studio.validate(doc), id.field), [], `${type} full`)
+  }
+})
+
+type ConvertedType = {
+  name?: string
+  typeDef?: {fields?: {name: string; typeDef: {validation?: {rules: unknown[]}[]}}[]}
+}
+
+// `sanity deploy` runs this converter to make the copy of the schema that Sanity's MCP server
+// reads. The Studio manifest is a different copy, and kept rules that this one dropped.
+test('the converted schema keeps the required and format rules for all five types', async () => {
+  const schema = createSchema({name: 'default', types: schemaTypes})
+  const {objectValues} = await new DescriptorConverter().get(schema)
+  const converted = Object.values(objectValues) as ConvertedType[]
+  for (const [type, {field, kind}] of Object.entries(editorialIds)) {
+    const {typeDef} = converted
+      .find(({name}) => name === type)
+      ?.typeDef?.fields?.find(({name}) => name === field) ?? {typeDef: undefined}
+    assert.deepEqual(
+      typeDef?.validation?.flatMap(({rules}) => rules),
+      [
+        {type: 'required'},
+        {type: 'regex', pattern: `^$|${editorialIdPattern(kind).source}`},
+        {type: 'custom'},
+      ],
+      type,
+    )
   }
 })
