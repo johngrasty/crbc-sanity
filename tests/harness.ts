@@ -821,24 +821,16 @@ export function createHarness({
     // doesn't have. liveEdit means edits skip the draft and go straight to the published
     // document. A field is assistExcluded when its options set aiAssist.exclude, which AI Assist
     // checks before it offers or writes the field (@sanity/assist/dist/index.js:235).
-    schemaType(name: string):
-      | {
-          liveEdit: boolean
-          fields: {name: string; description?: string; assistExcluded: boolean}[]
-        }
-      | undefined {
+    schemaType(
+      name: string,
+    ): {liveEdit: boolean; fields: {name: string; assistExcluded: boolean}[]} | undefined {
       const type = schema.get(name) as (ObjectSchemaType & {liveEdit?: boolean}) | undefined
       if (!type) return undefined
       return {
         liveEdit: type.liveEdit === true,
         fields: type.fields.map((field) => {
           const options = field.type.options as {aiAssist?: {exclude?: boolean}} | undefined
-          return {
-            name: field.name,
-            description:
-              typeof field.type.description === 'string' ? field.type.description : undefined,
-            assistExcluded: options?.aiAssist?.exclude === true,
-          }
+          return {name: field.name, assistExcluded: options?.aiAssist?.exclude === true}
         }),
       }
     },
