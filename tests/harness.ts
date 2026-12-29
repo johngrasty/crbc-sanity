@@ -726,7 +726,10 @@ export function createHarness({
 
   // Runs Sanity's own validateDocument, as Studio does in the form, against the dataset.
   // Takes a document, or the _id of one in the dataset.
-  async function validate(document: TestDocument | string): Promise<Marker[]> {
+  async function validate(
+    document: TestDocument | string,
+    {customValidation = true}: {customValidation?: boolean} = {},
+  ): Promise<Marker[]> {
     const value = typeof document === 'string' ? dataset.get(document) : document
     if (!value) throw new Error(`No document with _id "${document}"`)
     // Sanity skips a type the schema doesn't have and returns no markers, which would pass.
@@ -739,6 +742,7 @@ export function createHarness({
       workspace,
       getDocumentExists: async ({id}) => referenceExists(id, release),
       environment: 'studio',
+      customValidation,
     })
     return markers.map(({path, level, message}) => ({path: pathToString(path), level, message}))
   }

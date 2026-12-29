@@ -12,7 +12,7 @@ import {
   type StringInputProps,
 } from 'sanity'
 import {useStoredVersions} from '../../structure/useStoredVersions'
-import {ID_PREFIXES, isId, type IdKind} from '../../media-contract/src/ids'
+import {ID_PREFIXES, type IdKind} from '../../media-contract/src/ids'
 
 type EditorialIdKind = Extract<IdKind, 'content' | 'series' | 'speaker' | 'topic' | 'event'>
 
@@ -35,6 +35,12 @@ export const editorialIdFor = (type: string): EditorialId | undefined =>
 const apiVersion = '2025-02-19'
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+// Crockford base32 ULID pattern (contract section 2). Kept in sync with
+// media-contract/src/ids.ts (whose patterns aren't exported); verified by tests.
+const ULID_PATTERN = '[0-9A-HJKMNP-TV-Z]{26}'
+
+export const editorialIdPattern = (kind: EditorialIdKind): RegExp =>
+  new RegExp(`^${ID_PREFIXES[kind]}${ULID_PATTERN}$`)
 
 // A ULID: 48 bits of millisecond time, then 80 random bits, in Crockford base32.
 function ulid(): string {
@@ -113,11 +119,15 @@ function idInput(type: EditorialType, {field, kind, label, noun}: EditorialId) {
 // The ID field for one of the five editorial types.
 export function editorialIdField(type: EditorialType) {
   const id = editorialIds[type]
+  const pattern = editorialIdPattern(id.kind)
+  // Sanity's built-in regex validator only skips null/undefined, not "". Allowing "" here
+  // keeps an empty string to the single required error above.
+  const nonEmptyOrId = new RegExp(`^$|${pattern.source}`)
   return defineField({
     name: id.field,
     title: id.label[0].toUpperCase() + id.label.slice(1),
     type: 'string',
-    description: `Apps, links and bookmarks use this ID to find the ${id.noun}. Studio assigns it when you create the ${id.noun}, and it never changes.`,
+    description: `Apps, links and bookmarks use this ID to find the ${id.noun}. Studio assigns it when you create the ${id.noun}, and it never changes. It starts with ${ID_PREFIXES[id.kind]} followed by 26 characters, using digits and capital letters except I, L, O and U. Outside Studio, generate it randomly. Never build it from a name or date.`,
     readOnly: ({value}) => Boolean(value),
     // AI Assist offers a field unless its readOnly is literally true, so an empty ID could be
     // filled with text that fails the format rule and then can't be cleared.
@@ -125,11 +135,13 @@ export function editorialIdField(type: EditorialType) {
     components: {input: idInput(type, id)},
     validation: (rule) => [
       rule.required().error(`Assign an ID. Apps and links can't find this ${id.noun} without one.`),
+      rule
+        .regex(nonEmptyOrId)
+        .error(
+          `This ${id.label} isn't in the right format, ${ID_PREFIXES[id.kind]} and 26 letters or digits. Ask a developer to fix it.`,
+        ),
       rule.custom(async (value, context) => {
-        if (!value) return true
-        if (!isId(id.kind, value)) {
-          return `This ${id.label} isn't in the right format, ${ID_PREFIXES[id.kind]} and 26 letters or digits. Ask a developer to fix it.`
-        }
+        if (typeof value !== 'string' || !pattern.test(value)) return true
         if (!context.document) return true
         // The raw perspective sees every published, draft and release version.
         // sanity::versionOf leaves out this document's own versions.
