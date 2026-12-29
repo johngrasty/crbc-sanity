@@ -127,7 +127,7 @@ export function editorialIdField(type: EditorialType) {
     name: id.field,
     title: id.label[0].toUpperCase() + id.label.slice(1),
     type: 'string',
-    description: `Apps, links and bookmarks use this ID to find the ${id.noun}. Studio assigns it when you create the ${id.noun}, and it never changes. It starts with ${ID_PREFIXES[id.kind]} followed by 26 characters, using digits and capital letters except I, L, O and U.`,
+    description: `Apps, links and bookmarks use this ID to find the ${id.noun}. Studio assigns it when you create the ${id.noun}, and it never changes. It starts with ${ID_PREFIXES[id.kind]} followed by 26 characters, using digits and capital letters except I, L, O and U. Outside Studio, generate it randomly. Never build it from a name or date.`,
     readOnly: ({value}) => Boolean(value),
     // AI Assist offers a field unless its readOnly is literally true, so an empty ID could be
     // filled with text that fails the format rule and then can't be cleared.
