@@ -10,6 +10,8 @@ import {
   set,
   useFormValue,
   type StringInputProps,
+  type StringRule,
+  type ValidationBuilder,
 } from 'sanity'
 import {useStoredVersions} from '../../structure/useStoredVersions'
 import {ID_PREFIXES, type IdKind} from '../../media-contract/src/ids'
@@ -116,6 +118,13 @@ function idInput(type: EditorialType, {field, kind, label, noun}: EditorialId) {
   return EditorialIdInput
 }
 
+// Sanity's MCP server reads a converted copy of the schema. The converter keeps the rules in a list
+// of functions, but reduces one function that returns a list to a single custom rule, which the
+// server skips. Studio accepts both. The cast is needed because defineField's type allows only
+// a function.
+const separateRules = (...rules: ((rule: StringRule) => StringRule)[]) =>
+  rules as unknown as ValidationBuilder<StringRule, string>
+
 // The ID field for one of the five editorial types.
 export function editorialIdField(type: EditorialType) {
   const id = editorialIds[type]
@@ -133,48 +142,53 @@ export function editorialIdField(type: EditorialType) {
     // filled with text that fails the format rule and then can't be cleared.
     options: {aiAssist: {exclude: true}},
     components: {input: idInput(type, id)},
-    validation: (rule) => [
-      rule.required().error(`Assign an ID. Apps and links can't find this ${id.noun} without one.`),
-      rule
-        .regex(nonEmptyOrId)
-        .error(
-          `This ${id.label} isn't in the right format, ${ID_PREFIXES[id.kind]} and 26 letters or digits. Ask a developer to fix it.`,
-        ),
-      rule.custom(async (value, context) => {
-        if (typeof value !== 'string' || !pattern.test(value)) return true
-        if (!context.document) return true
-        // The raw perspective sees every published, draft and release version.
-        // sanity::versionOf leaves out this document's own versions.
-        const client = context.getClient({apiVersion}).withConfig({perspective: 'raw'})
-        const others = `*[_type == $type && ${id.field} == $value && !sanity::versionOf($publishedId)]`
-        const publishedId = getPublishedId(context.document._id)
-        const {published, draft, takenByPublished, takenByAny} = await client.fetch(
-          `{
+    validation: separateRules(
+      (rule) =>
+        rule
+          .required()
+          .error(`Assign an ID. Apps and links can't find this ${id.noun} without one.`),
+      (rule) =>
+        rule
+          .regex(nonEmptyOrId)
+          .error(
+            `This ${id.label} isn't in the right format, ${ID_PREFIXES[id.kind]} and 26 letters or digits. Ask a developer to fix it.`,
+          ),
+      (rule) =>
+        rule.custom(async (value, context) => {
+          if (typeof value !== 'string' || !pattern.test(value)) return true
+          if (!context.document) return true
+          // The raw perspective sees every published, draft and release version.
+          // sanity::versionOf leaves out this document's own versions.
+          const client = context.getClient({apiVersion}).withConfig({perspective: 'raw'})
+          const others = `*[_type == $type && ${id.field} == $value && !sanity::versionOf($publishedId)]`
+          const publishedId = getPublishedId(context.document._id)
+          const {published, draft, takenByPublished, takenByAny} = await client.fetch(
+            `{
             "published": *[_id == $publishedId][0].${id.field},
             "draft": *[_id == $draftId][0].${id.field},
             "takenByPublished": ${others}[!(_id in path("drafts.**")) && !(_id in path("versions.**"))] | order(_id asc)[0]._id,
             "takenByAny": ${others} | order(_id asc)[0]._id
           }`,
-          {type, value, publishedId, draftId: getDraftId(publishedId)},
-        )
-        // Catches an ID changed by paste or through the API before it can publish.
-        const kept = idToKeep(context.document._id, {published, draft})
-        if (kept?.from === 'published' && kept.id !== value) {
-          return `The published ${id.noun} has the ${id.label} ${kept.id}. IDs never change, so discard this change.`
-        }
-        // Before the first publish the draft's ID wins, wherever the change was made. Opening the
-        // release version runs the form's ID step, which sets it to match.
-        if (kept?.from === 'draft' && kept.id !== value) {
-          return `The draft of this ${id.noun} has the ${id.label} ${kept.id}. Open this version and Studio gives it the draft's ID.`
-        }
-        // A published document owns its ID, so only another published document can take it from
-        // its owner. A draft that copies the ID is blocked, and doesn't block the owner.
-        const taken = published === value ? takenByPublished : takenByAny
-        if (taken) {
-          return `The ${id.noun} ${taken} already uses this ${id.label}. Ask a developer to fix it.`
-        }
-        return true
-      }),
-    ],
+            {type, value, publishedId, draftId: getDraftId(publishedId)},
+          )
+          // Catches an ID changed by paste or through the API before it can publish.
+          const kept = idToKeep(context.document._id, {published, draft})
+          if (kept?.from === 'published' && kept.id !== value) {
+            return `The published ${id.noun} has the ${id.label} ${kept.id}. IDs never change, so discard this change.`
+          }
+          // Before the first publish the draft's ID wins, wherever the change was made. Opening the
+          // release version runs the form's ID step, which sets it to match.
+          if (kept?.from === 'draft' && kept.id !== value) {
+            return `The draft of this ${id.noun} has the ${id.label} ${kept.id}. Open this version and Studio gives it the draft's ID.`
+          }
+          // A published document owns its ID, so only another published document can take it from
+          // its owner. A draft that copies the ID is blocked, and doesn't block the owner.
+          const taken = published === value ? takenByPublished : takenByAny
+          if (taken) {
+            return `The ${id.noun} ${taken} already uses this ${id.label}. Ask a developer to fix it.`
+          }
+          return true
+        }),
+    ),
   })
 }
