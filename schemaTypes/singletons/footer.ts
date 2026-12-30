@@ -1,4 +1,4 @@
-import {navigationUriOptions, validateNavigationLink} from '../../lib/navigation-link'
+import {requiredNavigationLink} from '../../lib/navigation-link'
 import {defineType} from 'sanity'
 
 export default defineType({
@@ -45,10 +45,7 @@ export default defineType({
               name: 'href',
               title: 'Button Link',
               type: 'url',
-              validation: (Rule) => [
-                Rule.required(),
-                Rule.uri(navigationUriOptions).custom(validateNavigationLink),
-              ],
+              validation: requiredNavigationLink,
             },
             {
               name: 'usePcoModal',

@@ -1,4 +1,4 @@
-import {navigationUriOptions, validateNavigationLink} from '../../lib/navigation-link'
+import {navigationLink, requiredNavigationLink} from '../../lib/navigation-link'
 import {defineField, defineType} from 'sanity'
 
 export default defineType({
@@ -120,7 +120,7 @@ export default defineType({
             }),
             defineField({
               name: 'href',
-              validation: (Rule) => Rule.uri(navigationUriOptions).custom(validateNavigationLink),
+              validation: navigationLink,
               title: 'Button URL',
               type: 'url',
               initialValue: '#schedule',
@@ -140,7 +140,7 @@ export default defineType({
             }),
             defineField({
               name: 'href',
-              validation: (Rule) => Rule.uri(navigationUriOptions).custom(validateNavigationLink),
+              validation: navigationLink,
               title: 'Button URL',
               type: 'url',
               initialValue: '/visit',
@@ -243,10 +243,7 @@ export default defineType({
                   title: 'Link URL',
                   type: 'url',
                   description: 'Link to ministry page or external resource',
-                  validation: (Rule) => [
-                    Rule.required(),
-                    Rule.uri(navigationUriOptions).custom(validateNavigationLink),
-                  ],
+                  validation: requiredNavigationLink,
                 }),
                 defineField({
                   name: 'linkText',
@@ -393,7 +390,7 @@ export default defineType({
             }),
             defineField({
               name: 'href',
-              validation: (Rule) => Rule.uri(navigationUriOptions).custom(validateNavigationLink),
+              validation: navigationLink,
               title: 'Button URL',
               type: 'url',
               initialValue: '/connect',
@@ -413,7 +410,7 @@ export default defineType({
             }),
             defineField({
               name: 'href',
-              validation: (Rule) => Rule.uri(navigationUriOptions).custom(validateNavigationLink),
+              validation: navigationLink,
               title: 'Button URL',
               type: 'url',
               initialValue: '/visit',

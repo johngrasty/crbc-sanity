@@ -1,4 +1,4 @@
-import {navigationUriOptions, validateNavigationLink} from '../../lib/navigation-link'
+import {navigationLink} from '../../lib/navigation-link'
 import {defineField, defineType} from 'sanity'
 
 export default defineType({
@@ -89,7 +89,7 @@ export default defineType({
             }),
             defineField({
               name: 'href',
-              validation: (Rule) => Rule.uri(navigationUriOptions).custom(validateNavigationLink),
+              validation: navigationLink,
               title: 'Button Target (anchor)',
               type: 'url',
               initialValue: '#plan-visit',
@@ -109,7 +109,7 @@ export default defineType({
             }),
             defineField({
               name: 'href',
-              validation: (Rule) => Rule.uri(navigationUriOptions).custom(validateNavigationLink),
+              validation: navigationLink,
               title: 'Button URL',
               type: 'url',
               initialValue: '/watch',
@@ -352,7 +352,7 @@ export default defineType({
             }),
             defineField({
               name: 'href',
-              validation: (Rule) => Rule.uri(navigationUriOptions).custom(validateNavigationLink),
+              validation: navigationLink,
               title: 'Contact Link',
               type: 'url',
               initialValue: '/connect',

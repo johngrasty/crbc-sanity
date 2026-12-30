@@ -1,4 +1,4 @@
-import {navigationUriOptions, validateNavigationLink} from '../../lib/navigation-link'
+import {navigationLink, requiredNavigationLink} from '../../lib/navigation-link'
 import {defineField, defineType} from 'sanity'
 
 export default defineType({
@@ -84,10 +84,7 @@ export default defineType({
               title: 'Link URL',
               type: 'url',
               initialValue: '/about',
-              validation: (Rule) => [
-                Rule.required(),
-                Rule.uri(navigationUriOptions).custom(validateNavigationLink),
-              ],
+              validation: requiredNavigationLink,
             }),
           ],
         }),
@@ -120,7 +117,7 @@ export default defineType({
             }),
             defineField({
               name: 'href',
-              validation: (Rule) => Rule.uri(navigationUriOptions).custom(validateNavigationLink),
+              validation: navigationLink,
               title: 'Button URL',
               type: 'url',
               initialValue: '/connect',
@@ -140,7 +137,7 @@ export default defineType({
             }),
             defineField({
               name: 'href',
-              validation: (Rule) => Rule.uri(navigationUriOptions).custom(validateNavigationLink),
+              validation: navigationLink,
               title: 'Button URL',
               type: 'url',
               initialValue: '/about',
@@ -354,7 +351,7 @@ export default defineType({
             }),
             defineField({
               name: 'href',
-              validation: (Rule) => Rule.uri(navigationUriOptions).custom(validateNavigationLink),
+              validation: navigationLink,
               title: 'Button URL',
               type: 'url',
               initialValue: '/visit#contact',
@@ -374,7 +371,7 @@ export default defineType({
             }),
             defineField({
               name: 'href',
-              validation: (Rule) => Rule.uri(navigationUriOptions).custom(validateNavigationLink),
+              validation: navigationLink,
               title: 'Button URL',
               type: 'url',
               initialValue: '/watch',

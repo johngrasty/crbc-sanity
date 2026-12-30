@@ -1,4 +1,4 @@
-import {navigationUriOptions, validateNavigationLink} from '../../lib/navigation-link'
+import {requiredNavigationLink} from '../../lib/navigation-link'
 import {defineField, defineType} from 'sanity'
 
 export default defineType({
@@ -27,10 +27,7 @@ export default defineType({
               type: 'url',
               description:
                 'Use relative paths (e.g., "/about") for internal links or full URLs for external links',
-              validation: (Rule) => [
-                Rule.required(),
-                Rule.uri(navigationUriOptions).custom(validateNavigationLink),
-              ],
+              validation: requiredNavigationLink,
             },
             {
               name: 'isExternal',
@@ -67,10 +64,7 @@ export default defineType({
                       type: 'url',
                       description:
                         'Use relative paths (e.g., "/about") for internal links or full URLs for external links',
-                      validation: (Rule) => [
-                        Rule.required(),
-                        Rule.uri(navigationUriOptions).custom(validateNavigationLink),
-                      ],
+                      validation: requiredNavigationLink,
                     },
                     {
                       name: 'isExternal',

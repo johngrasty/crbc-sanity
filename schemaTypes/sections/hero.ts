@@ -1,4 +1,4 @@
-import {navigationUriOptions, validateNavigationLink} from '../../lib/navigation-link'
+import {requiredNavigationLink} from '../../lib/navigation-link'
 import {defineField, defineType} from 'sanity'
 
 export default defineType({
@@ -61,10 +61,7 @@ export default defineType({
           name: 'link',
           title: 'Button Link',
           type: 'url',
-          validation: (Rule) => [
-            Rule.required(),
-            Rule.uri(navigationUriOptions).custom(validateNavigationLink),
-          ],
+          validation: requiredNavigationLink,
         },
       ],
     }),
@@ -83,10 +80,7 @@ export default defineType({
           name: 'link',
           title: 'Button Link',
           type: 'url',
-          validation: (Rule) => [
-            Rule.required(),
-            Rule.uri(navigationUriOptions).custom(validateNavigationLink),
-          ],
+          validation: requiredNavigationLink,
         },
       ],
     }),
