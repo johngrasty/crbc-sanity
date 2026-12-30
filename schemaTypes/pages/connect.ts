@@ -1,4 +1,4 @@
-import {navigationUriOptions, validateNavigationLink} from '../../lib/navigation-link'
+import {navigationLink, requiredNavigationLink} from '../../lib/navigation-link'
 import {defineField, defineType} from 'sanity'
 
 export default defineType({
@@ -101,10 +101,7 @@ export default defineType({
                   name: 'href',
                   title: 'Button Link',
                   type: 'url',
-                  validation: (Rule) => [
-                    Rule.required(),
-                    Rule.uri(navigationUriOptions).custom(validateNavigationLink),
-                  ],
+                  validation: requiredNavigationLink,
                 }),
               ],
             }),
@@ -123,10 +120,7 @@ export default defineType({
                   name: 'href',
                   title: 'Button Link',
                   type: 'url',
-                  validation: (Rule) => [
-                    Rule.required(),
-                    Rule.uri(navigationUriOptions).custom(validateNavigationLink),
-                  ],
+                  validation: requiredNavigationLink,
                 }),
               ],
             }),
@@ -225,10 +219,7 @@ export default defineType({
                   title: 'Card Link',
                   type: 'url',
                   description: 'Link to Planning Center Online form or other resource',
-                  validation: (Rule) => [
-                    Rule.required(),
-                    Rule.uri(navigationUriOptions).custom(validateNavigationLink),
-                  ],
+                  validation: requiredNavigationLink,
                 }),
                 defineField({
                   name: 'iconColor',
@@ -304,7 +295,7 @@ export default defineType({
             }),
             defineField({
               name: 'href',
-              validation: (Rule) => Rule.uri(navigationUriOptions).custom(validateNavigationLink),
+              validation: navigationLink,
               title: 'Button URL',
               type: 'url',
               initialValue: 'http://eepurl.com/i1IYM-/',
@@ -324,7 +315,7 @@ export default defineType({
             }),
             defineField({
               name: 'href',
-              validation: (Rule) => Rule.uri(navigationUriOptions).custom(validateNavigationLink),
+              validation: navigationLink,
               title: 'Link URL',
               type: 'url',
               initialValue: '/newsletter',
@@ -376,7 +367,7 @@ export default defineType({
         }),
         defineField({
           name: 'linkHref',
-          validation: (Rule) => Rule.uri(navigationUriOptions).custom(validateNavigationLink),
+          validation: navigationLink,
           title: 'Link URL',
           type: 'url',
           initialValue: 'sms://+18289444047;?&body=text',

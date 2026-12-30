@@ -1,4 +1,4 @@
-import {navigationUriOptions, validateNavigationLink} from '../../lib/navigation-link'
+import {navigationLink} from '../../lib/navigation-link'
 import {subsplashUrl} from '../../lib/integration-urls'
 import {defineField, defineType} from 'sanity'
 
@@ -104,7 +104,7 @@ export default defineType({
             }),
             defineField({
               name: 'href',
-              validation: (Rule) => Rule.uri(navigationUriOptions).custom(validateNavigationLink),
+              validation: navigationLink,
               title: 'Button Target (anchor)',
               type: 'url',
               initialValue: '#online-giving',
@@ -124,7 +124,7 @@ export default defineType({
             }),
             defineField({
               name: 'href',
-              validation: (Rule) => Rule.uri(navigationUriOptions).custom(validateNavigationLink),
+              validation: navigationLink,
               title: 'Button Target (anchor)',
               type: 'url',
               initialValue: '#giving-options',

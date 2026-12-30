@@ -1,4 +1,4 @@
-import {navigationUriOptions, validateNavigationLink} from '../../lib/navigation-link'
+import {navigationLink} from '../../lib/navigation-link'
 import {defineField, defineType} from 'sanity'
 
 export default defineType({
@@ -83,7 +83,7 @@ export default defineType({
         },
         {
           name: 'href',
-          validation: (Rule) => Rule.uri(navigationUriOptions).custom(validateNavigationLink),
+          validation: navigationLink,
           title: 'Button Link',
           type: 'url',
         },
